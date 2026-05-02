@@ -1,0 +1,220 @@
+{
+  "id": "2026-04-29-160730",
+  "generated_at": "2026-04-29T08:07:30.313212Z",
+  "language": "zh",
+  "pages": [
+    {
+      "slug": "1-xiang-mu-gai-shu",
+      "title": "项目概述",
+      "file": "1-xiang-mu-gai-shu.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-kuai-su-kai-shi",
+      "title": "快速开始",
+      "file": "2-kuai-su-kai-shi.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-gong-xian-zhi-nan",
+      "title": "贡献指南",
+      "file": "3-gong-xian-zhi-nan.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-xi-tong-jia-gou-zong-lan",
+      "title": "系统架构总览",
+      "file": "4-xi-tong-jia-gou-zong-lan.md",
+      "section": "Deep Dive",
+      "group": "系统架构",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "5-qian-duan-jia-gou-yu-zu-jian",
+      "title": "前端架构与组件",
+      "file": "5-qian-duan-jia-gou-yu-zu-jian.md",
+      "section": "Deep Dive",
+      "group": "系统架构",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "6-zhuang-tai-tu-gong-zuo-liu-she-ji",
+      "title": "状态图工作流设计",
+      "file": "6-zhuang-tai-tu-gong-zuo-liu-she-ji.md",
+      "section": "Deep Dive",
+      "group": "工作流引擎",
+      "level": "Advanced"
+    },
+    {
+      "slug": "7-shu-ju-zhun-bei-jie-duan-yi-tu-shi-bie-zheng-ju-zhao-hui-yu-cha-xun-zeng-qiang",
+      "title": "数据准备阶段：意图识别、证据召回与查询增强",
+      "file": "7-shu-ju-zhun-bei-jie-duan-yi-tu-shi-bie-zheng-ju-zhao-hui-yu-cha-xun-zeng-qiang.md",
+      "section": "Deep Dive",
+      "group": "工作流节点详解",
+      "level": "Advanced"
+    },
+    {
+      "slug": "8-schemajie-duan-biao-jie-gou-zhao-hui-yu-guan-xi-tui-li",
+      "title": "Schema阶段：表结构召回与关系推理",
+      "file": "8-schemajie-duan-biao-jie-gou-zhao-hui-yu-guan-xi-tui-li.md",
+      "section": "Deep Dive",
+      "group": "工作流节点详解",
+      "level": "Advanced"
+    },
+    {
+      "slug": "9-sqlfen-xi-jie-duan-ji-hua-sheng-cheng-sqlsheng-cheng-yu-zhi-xing",
+      "title": "SQL分析阶段：计划生成、SQL生成与执行",
+      "file": "9-sqlfen-xi-jie-duan-ji-hua-sheng-cheng-sqlsheng-cheng-yu-zhi-xing.md",
+      "section": "Deep Dive",
+      "group": "工作流节点详解",
+      "level": "Advanced"
+    },
+    {
+      "slug": "10-pythonfen-xi-jie-duan-dai-ma-sheng-cheng-zhi-xing-yu-fen-xi",
+      "title": "Python分析阶段：代码生成、执行与分析",
+      "file": "10-pythonfen-xi-jie-duan-dai-ma-sheng-cheng-zhi-xing-yu-fen-xi.md",
+      "section": "Deep Dive",
+      "group": "工作流节点详解",
+      "level": "Advanced"
+    },
+    {
+      "slug": "11-bao-gao-sheng-cheng-jie-duan-bao-gao-he-cheng-yu-shu-chu",
+      "title": "报告生成阶段：报告合成与输出",
+      "file": "11-bao-gao-sheng-cheng-jie-duan-bao-gao-he-cheng-yu-shu-chu.md",
+      "section": "Deep Dive",
+      "group": "工作流节点详解",
+      "level": "Advanced"
+    },
+    {
+      "slug": "12-duo-mo-xing-diao-du-yu-re-qie-huan",
+      "title": "多模型调度与热切换",
+      "file": "12-duo-mo-xing-diao-du-yu-re-qie-huan.md",
+      "section": "Deep Dive",
+      "group": "核心服务与机制",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "13-liu-shi-shu-chu-yu-duo-lun-dui-hua",
+      "title": "流式输出与多轮对话",
+      "file": "13-liu-shi-shu-chu-yu-duo-lun-dui-hua.md",
+      "section": "Deep Dive",
+      "group": "核心服务与机制",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "14-ren-lei-fan-kui-ji-zhi",
+      "title": "人类反馈机制",
+      "file": "14-ren-lei-fan-kui-ji-zhi.md",
+      "section": "Deep Dive",
+      "group": "核心服务与机制",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "15-python-zhi-xing-yin-qing",
+      "title": "Python 执行引擎",
+      "file": "15-python-zhi-xing-yin-qing.md",
+      "section": "Deep Dive",
+      "group": "核心服务与机制",
+      "level": "Advanced"
+    },
+    {
+      "slug": "16-rag-jian-suo-zeng-qiang",
+      "title": "RAG 检索增强",
+      "file": "16-rag-jian-suo-zeng-qiang.md",
+      "section": "Deep Dive",
+      "group": "核心服务与机制",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "17-zhi-shi-pei-zhi-zui-jia-shi-jian",
+      "title": "知识配置最佳实践",
+      "file": "17-zhi-shi-pei-zhi-zui-jia-shi-jian.md",
+      "section": "Deep Dive",
+      "group": "知识体系",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "18-luo-ji-wai-jian-pei-zhi",
+      "title": "逻辑外键配置",
+      "file": "18-luo-ji-wai-jian-pei-zhi.md",
+      "section": "Deep Dive",
+      "group": "知识体系",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "19-mcp-fu-wu-qi-ji-cheng",
+      "title": "MCP 服务器集成",
+      "file": "19-mcp-fu-wu-qi-ji-cheng.md",
+      "section": "Deep Dive",
+      "group": "集成与扩展",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "20-api-diao-yong-zhi-nan",
+      "title": "API 调用指南",
+      "file": "20-api-diao-yong-zhi-nan.md",
+      "section": "Deep Dive",
+      "group": "集成与扩展",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "21-xiang-liang-ku-kuo-zhan-yu-hun-he-jian-suo",
+      "title": "向量库扩展与混合检索",
+      "file": "21-xiang-liang-ku-kuo-zhan-yu-hun-he-jian-suo.md",
+      "section": "Deep Dive",
+      "group": "集成与扩展",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "22-ke-guan-ce-xing-pei-zhi",
+      "title": "可观测性配置",
+      "file": "22-ke-guan-ce-xing-pei-zhi.md",
+      "section": "Deep Dive",
+      "group": "集成与扩展",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "23-kai-fa-pei-zhi-can-kao-shou-ce",
+      "title": "开发配置参考手册",
+      "file": "23-kai-fa-pei-zhi-can-kao-shou-ce.md",
+      "section": "Deep Dive",
+      "group": "配置与数据",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "24-shu-ju-ku-she-ji-yu-chu-shi-hua",
+      "title": "数据库设计与初始化",
+      "file": "24-shu-ju-ku-she-ji-yu-chu-shi-hua.md",
+      "section": "Deep Dive",
+      "group": "配置与数据",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "25-docker-bu-shu-zhi-nan",
+      "title": "Docker 部署指南",
+      "file": "25-docker-bu-shu-zhi-nan.md",
+      "section": "Deep Dive",
+      "group": "工程化实践",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "26-bian-ma-gui-fan-yu-dai-ma-ge-shi",
+      "title": "编码规范与代码格式",
+      "file": "26-bian-ma-gui-fan-yu-dai-ma-ge-shi.md",
+      "section": "Deep Dive",
+      "group": "工程化实践",
+      "level": "Beginner"
+    },
+    {
+      "slug": "27-ce-shi-yu-ci-cd",
+      "title": "测试与 CI/CD",
+      "file": "27-ce-shi-yu-ci-cd.md",
+      "section": "Deep Dive",
+      "group": "工程化实践",
+      "level": "Intermediate"
+    }
+  ]
+}
