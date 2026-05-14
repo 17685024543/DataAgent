@@ -1,5 +1,5 @@
 /*
- * Copyright 2024-2026 the original author or authors.
+ * Copyright 2026 the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -38,7 +38,11 @@ import java.util.Map;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * 意图识别节点，用于识别用户输入是闲聊还是数据分析请求
+ * 意图识别节点，工作流的第一个节点
+ *
+ * 模块职责：识别用户输入意图，分类为闲聊或数据分析请求
+ * 依赖关系：依赖LlmService进行意图分类
+ * 实现思路：调用LLM根据提示词进行意图分类
  */
 @Slf4j
 @Component
@@ -51,7 +55,6 @@ public class IntentRecognitionNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-
 		// 获取用户输入
 		String userInput = StateUtil.getStringValue(state, INPUT_KEY);
 		log.info("User input for intent recognition: {}", userInput);
@@ -72,7 +75,7 @@ public class IntentRecognitionNode implements NodeAction {
 				Flux.just(ChatResponseUtil.createPureResponse(TextType.JSON.getEndSign()),
 						ChatResponseUtil.createResponse("\n意图识别完成！")),
 				result -> {
-					// 使用JsonParseUtil解析JSON并转换为IntentRecognitionOutputDTO对象
+					// 解析JSON并转换为IntentRecognitionOutputDTO对象
 					IntentRecognitionOutputDTO intentRecognitionOutput = jsonParseUtil.tryConvertToObject(result,
 							IntentRecognitionOutputDTO.class);
 					return Map.of(INTENT_RECOGNITION_NODE_OUTPUT, intentRecognitionOutput);

@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.dataagent.properties.CodeExecutorProperties;
@@ -44,10 +29,11 @@ import java.util.Map;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * 生成Python代码的节点
+ * Python代码生成节点
  *
- * @author vlsmb
- * @since 2025/7/30
+ * 模块职责：调用LLM生成Python代码进行数据分析
+ * 依赖关系：依赖LlmService、CodeExecutorProperties
+ * 实现思路：根据schema和SQL结果构建提示词，调用LLM生成代码
  */
 @Slf4j
 @Component
@@ -69,8 +55,6 @@ public class PythonGenerateNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-
-		// Get context
 		SchemaDTO schemaDTO = StateUtil.getObjectValue(state, TABLE_RELATION_OUTPUT, SchemaDTO.class);
 		List<Map<String, String>> sqlResults = StateUtil.hasValue(state, SQL_RESULT_LIST_MEMORY)
 				? StateUtil.getListValue(state, SQL_RESULT_LIST_MEMORY) : new ArrayList<>();
@@ -79,8 +63,6 @@ public class PythonGenerateNode implements NodeAction {
 
 		String userPrompt = StateUtil.getCanonicalQuery(state);
 		if (!codeRunSuccess) {
-			// Last generated Python code failed to run, inform AI model of this
-			// information
 			String lastCode = StateUtil.getStringValue(state, PYTHON_GENERATE_NODE_OUTPUT);
 			String lastError = StateUtil.getStringValue(state, PYTHON_EXECUTE_NODE_OUTPUT);
 			userPrompt += String.format("""
@@ -97,32 +79,31 @@ public class PythonGenerateNode implements NodeAction {
 		}
 
 		ExecutionStep executionStep = PlanProcessUtil.getCurrentExecutionStep(state);
-
 		ExecutionStep.ToolParameters toolParameters = executionStep.getToolParameters();
 
-		// Load Python code generation template
 		String systemPrompt = PromptConstant.getPythonGeneratorPromptTemplate()
-			.render(Map.of("python_memory", codeExecutorProperties.getLimitMemory().toString(), "python_timeout",
-					codeExecutorProperties.getCodeTimeout(), "database_schema",
-					objectMapper.writeValueAsString(schemaDTO), "sample_input",
-					objectMapper.writeValueAsString(sqlResults.stream().limit(SAMPLE_DATA_NUMBER).toList()),
-					"plan_description", objectMapper.writeValueAsString(toolParameters)));
+			.render(Map.of(
+				"python_memory", codeExecutorProperties.getLimitMemory().toString(),
+				"python_timeout", codeExecutorProperties.getCodeTimeout(),
+				"database_schema", objectMapper.writeValueAsString(schemaDTO),
+				"sample_input", objectMapper.writeValueAsString(
+					sqlResults.stream().limit(SAMPLE_DATA_NUMBER).toList()),
+				"plan_description", objectMapper.writeValueAsString(toolParameters)));
 
 		Flux<ChatResponse> pythonGenerateFlux = llmService.call(systemPrompt, userPrompt);
 
 		Flux<GraphResponse<StreamingOutput>> generator = FluxUtil.createStreamingGeneratorWithMessages(this.getClass(),
 				state, aiResponse -> {
-					// Some AI models still output Markdown markup (even though Prompt has
-					// emphasized this)
 					aiResponse = aiResponse.substring(TextType.PYTHON.getStartSign().length(),
 							aiResponse.length() - TextType.PYTHON.getEndSign().length());
 					aiResponse = MarkdownParserUtil.extractRawText(aiResponse);
 					log.info("Python Generate Code: {}", aiResponse);
 					return Map.of(PYTHON_GENERATE_NODE_OUTPUT, aiResponse, PYTHON_TRIES_COUNT, triesCount + 1);
 				},
-				Flux.concat(Flux.just(ChatResponseUtil.createPureResponse(TextType.PYTHON.getStartSign())),
-						pythonGenerateFlux,
-						Flux.just(ChatResponseUtil.createPureResponse(TextType.PYTHON.getEndSign()))));
+				Flux.concat(
+					Flux.just(ChatResponseUtil.createPureResponse(TextType.PYTHON.getStartSign())),
+					pythonGenerateFlux,
+					Flux.just(ChatResponseUtil.createPureResponse(TextType.PYTHON.getEndSign()))));
 
 		return Map.of(PYTHON_GENERATE_NODE_OUTPUT, generator);
 	}

@@ -30,8 +30,17 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * Agent Schema Initialization Controller Handles agent's database Schema initialization
- * to vector storage
+ * Agent 数据源控制器
+ *
+ * <p>处理 Agent 关联的数据源（Datasource）管理操作，包括数据源的初始化、查询、添加、删除，
+ * 以及数据表的选择更新和启用/禁用等操作。</p>
+ *
+ * <p>请求路径前缀: {@code /api/agent/{agentId}/datasources}</p>
+ *
+ * <p>输入格式: JSON 请求体或路径参数</p>
+ * <p>输出格式: ApiResponse 封装的 JSON 响应</p>
+ *
+ * @see com.alibaba.cloud.ai.dataagent.service.datasource.AgentDatasourceService
  */
 @Slf4j
 @RestController
@@ -40,11 +49,16 @@ import org.springframework.web.bind.annotation.*;
 @AllArgsConstructor
 public class AgentDatasourceController {
 
+	/** Agent 数据源服务类，处理数据源相关的业务逻辑 */
 	private final AgentDatasourceService agentDatasourceService;
 
 	/**
-	 * Initialize agent's database Schema to vector storage Corresponds to the "Initialize
-	 * Information Source" function on the frontend
+	 * 初始化 Agent 的数据库 Schema 到向量存储
+	 *
+	 * <p>对应前端"初始化信息源"功能，将选定的数据表进行 Schema 初始化以便后续 RAG 检索。</p>
+	 *
+	 * @param agentId Agent 主键 ID
+	 * @return 操作结果 ApiResponse
 	 */
 	@PostMapping("/init")
 	public ApiResponse<?> initSchema(@PathVariable Long agentId) {
@@ -53,11 +67,11 @@ public class AgentDatasourceController {
 			AgentDatasource agentDatasource = agentDatasourceService.getCurrentAgentDatasource(agentId);
 			log.info("Initializing schema for agent: {}", agentId);
 
-			// Extract data source ID and table list from request
+			// 提取数据源ID和数据表列表
 			Integer datasourceId = agentDatasource.getDatasourceId();
 			List<String> tables = Optional.ofNullable(agentDatasource.getSelectTables()).orElse(List.of());
 
-			// Validate request parameters
+			// 校验请求参数
 			if (datasourceId == null) {
 				throw new InvalidInputException("数据源ID不能为空");
 			}
@@ -66,7 +80,7 @@ public class AgentDatasourceController {
 				throw new InvalidInputException("表列表不能为空");
 			}
 
-			// Execute Schema initialization
+			// 执行 Schema 初始化
 			Boolean result = agentDatasourceService.initializeSchemaForAgentWithDatasource(agentId, datasourceId,
 					tables);
 
@@ -84,7 +98,12 @@ public class AgentDatasourceController {
 		}
 	}
 
-	/** Get list of data sources configured for agent */
+	/**
+	 * 获取 Agent 配置的数据源列表
+	 *
+	 * @param agentId Agent 主键 ID
+	 * @return 数据源列表 ApiResponse
+	 */
 	@GetMapping
 	public ApiResponse<List<AgentDatasource>> getAgentDatasource(@PathVariable Long agentId) {
 		try {
@@ -99,6 +118,12 @@ public class AgentDatasourceController {
 		}
 	}
 
+	/**
+	 * 获取 Agent 当前活跃的数据源
+	 *
+	 * @param agentId Agent 主键 ID
+	 * @return 当前活跃数据源的 ApiResponse
+	 */
 	@GetMapping("/active")
 	public ApiResponse<AgentDatasource> getActiveAgentDatasource(@PathVariable Long agentId) {
 		try {
@@ -112,7 +137,13 @@ public class AgentDatasourceController {
 		}
 	}
 
-	/** Add data source for agent */
+	/**
+	 * 为 Agent 添加数据源
+	 *
+	 * @param agentId     Agent 主键 ID
+	 * @param datasourceId 数据源 ID
+	 * @return 添加结果 ApiResponse
+	 */
 	@PostMapping("/{datasourceId}")
 	public ApiResponse<AgentDatasource> addDatasourceToAgent(@PathVariable Long agentId,
 			@PathVariable Integer datasourceId) {
@@ -129,11 +160,18 @@ public class AgentDatasourceController {
 		}
 	}
 
-	// 更新选择的数据表
+	/**
+	 * 更新 Agent 数据源中选定的数据表
+	 *
+	 * @param agentId Agent 主键 ID
+	 * @param dto     包含数据源 ID 和数据表列表的 DTO
+	 * @return 更新结果 ApiResponse
+	 */
 	@PostMapping("/tables")
 	public ApiResponse<?> updateDatasourceTables(@PathVariable Long agentId,
 			@RequestBody @Validated UpdateDatasourceTablesDTO dto) {
 		try {
+			// 数据表列表为空时使用空列表
 			dto.setTables(Optional.ofNullable(dto.getTables()).orElse(List.of()));
 			agentDatasourceService.updateDatasourceTables(agentId, dto.getDatasourceId(), dto.getTables());
 			return ApiResponse.success("更新成功");
@@ -144,7 +182,13 @@ public class AgentDatasourceController {
 		}
 	}
 
-	/** Remove data source association from agent */
+	/**
+	 * 移除 Agent 关联的数据源
+	 *
+	 * @param agentId     Agent 主键 ID
+	 * @param datasourceId 数据源 ID
+	 * @return 移除结果 ApiResponse
+	 */
 	@DeleteMapping("/{datasourceId}")
 	public ApiResponse<?> removeDatasourceFromAgent(@PathVariable Long agentId, @PathVariable Integer datasourceId) {
 		try {
@@ -156,13 +200,20 @@ public class AgentDatasourceController {
 		}
 	}
 
-	/** 启用/禁用智能体的数据源 */
+	/**
+	 * 启用/禁用 Agent 的数据源
+	 *
+	 * @param agentId Agent 主键 ID
+	 * @param dto     包含数据源 ID 和是否启用的 DTO
+	 * @return 操作结果 ApiResponse
+	 */
 	@PutMapping("/toggle")
 	public ApiResponse<AgentDatasource> toggleDatasourceForAgent(@PathVariable Long agentId,
 			@RequestBody ToggleDatasourceDTO dto) {
 		try {
 			Boolean isActive = dto.getIsActive();
 			Integer datasourceId = dto.getDatasourceId();
+			// 校验参数非空
 			if (isActive == null || datasourceId == null) {
 				throw new InvalidInputException("激活状态不能为空");
 			}

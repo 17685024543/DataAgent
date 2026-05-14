@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.dataagent.constant.DocumentMetadataConstant;
@@ -45,6 +30,13 @@ import java.util.Map;
 
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
+/**
+ * 证据召回节点，负责从知识库检索相关证据文档
+ *
+ * 模块职责：基于用户问题从业务知识库和智能体知识库检索证据
+ * 依赖关系：依赖LlmService、AgentVectorStoreService、JsonParseUtil
+ * 实现思路：先调用LLM改写查询，再分别从两类知识库检索文档
+ */
 @Slf4j
 @Component
 @AllArgsConstructor
@@ -60,23 +52,18 @@ public class EvidenceRecallNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-
-		// 从state中提取question和agentId
 		String question = StateUtil.getStringValue(state, INPUT_KEY);
 		String agentId = StateUtil.getStringValue(state, AGENT_ID);
 		Assert.hasText(agentId, "Agent ID cannot be empty.");
 
 		log.info("Rewriting query before getting evidence in question: {}", question);
-		log.debug("Agent ID: {}", agentId);
 
 		String multiTurn = StateUtil.getStringValue(state, MULTI_TURN_CONTEXT, "(无)");
 
 		// 构建查询重写提示
-		// 不需要扩展为多个子查询，因为此时LLM不能理解不同公司的个性化业务知识，比如 PV,KMV等专业名词，扩展反而引入噪音。
 		String prompt = PromptHelper.buildEvidenceQueryRewritePrompt(multiTurn, question);
 		log.debug("Built evidence-query-rewrite prompt as follows \n {} \n", prompt);
 
-		// 调用LLM进行查询重写
 		Flux<ChatResponse> responseFlux = llmService.callUser(prompt);
 		Sinks.Many<String> evidenceDisplaySink = Sinks.many().multicast().onBackpressureBuffer();
 
@@ -108,27 +95,22 @@ public class EvidenceRecallNode implements NodeAction {
 				return Map.of(EVIDENCE, "无");
 			}
 
-			// 输出重写后的查询
 			outputRewrittenQuery(standaloneQuery, sink);
 
 			// 获取业务知识和智能体知识文档
 			DocumentRetrievalResult retrievalResult = retrieveDocuments(agentId, standaloneQuery);
 
-			// 检查是否有证据文档
 			if (retrievalResult.allDocuments().isEmpty()) {
 				log.debug("No evidence documents found for agent: {} with query: {}", agentId, standaloneQuery);
 				sink.tryEmitNext("未找到证据！\n");
 				return Map.of(EVIDENCE, "无");
 			}
 
-			// 构建证据内容
 			String evidence = buildFormattedEvidenceContent(retrievalResult.businessTermDocuments(),
 					retrievalResult.agentKnowledgeDocuments());
 			log.info("Evidence content built as follows \n {} \n", evidence);
-			// 输出证据内容
 			outputEvidenceContent(retrievalResult.allDocuments(), sink);
 
-			// 返回结果
 			return Map.of(EVIDENCE, evidence);
 		}
 		catch (Exception e) {
@@ -168,33 +150,23 @@ public class EvidenceRecallNode implements NodeAction {
 		if (!agentKnowledgeDocuments.isEmpty())
 			allDocuments.addAll(agentKnowledgeDocuments);
 
-		// 添加文档检索日志
 		log.info("Retrieved documents for agent {}: {} business term docs, {} agent knowledge docs, total {} docs",
 				agentId, businessTermDocuments.size(), agentKnowledgeDocuments.size(), allDocuments.size());
 
 		return new DocumentRetrievalResult(businessTermDocuments, agentKnowledgeDocuments, allDocuments);
 	}
 
-	// 构建证据内容，输出格式
-	// 1. [来源: 2025Q3报告-销售数据.md] ...华东地区的增长主要来自于核心用户...
-	// 2. [来源: 客服FAQ] Q: 退款怎么算? A: 只统计已入库退货...
 	private String buildFormattedEvidenceContent(List<Document> businessTermDocuments,
 			List<Document> agentKnowledgeDocuments) {
-		// 构建业务知识内容
 		String businessKnowledgeContent = buildBusinessKnowledgeContent(businessTermDocuments);
-
-		// 构建智能体知识内容
 		String agentKnowledgeContent = buildAgentKnowledgeContent(agentKnowledgeDocuments);
 
-		// 使用PromptHelper的模板方法进行渲染
 		String businessPrompt = PromptHelper.buildBusinessKnowledgePrompt(businessKnowledgeContent);
 		String agentPrompt = PromptHelper.buildAgentKnowledgePrompt(agentKnowledgeContent);
 
-		// 添加证据构建日志
 		log.info("Building evidence content: business knowledge length {}, agent knowledge length {}",
 				businessKnowledgeContent.length(), agentKnowledgeContent.length());
 
-		// 拼接业务知识和智能体知识作为证据
 		return businessKnowledgeContent.isEmpty() && agentKnowledgeContent.isEmpty() ? "无"
 				: businessPrompt + (agentKnowledgeContent.isEmpty() ? "" : "\n\n" + agentPrompt);
 	}
@@ -205,12 +177,9 @@ public class EvidenceRecallNode implements NodeAction {
 		}
 
 		StringBuilder result = new StringBuilder();
-
-		// 直接使用Document的完整内容，每行一个Document
 		for (Document doc : businessTermDocuments) {
 			result.append(doc.getText()).append("\n");
 		}
-
 		return result.toString();
 	}
 
@@ -220,13 +189,11 @@ public class EvidenceRecallNode implements NodeAction {
 		}
 
 		StringBuilder result = new StringBuilder();
-
 		for (int i = 0; i < agentKnowledgeDocuments.size(); i++) {
 			Document doc = agentKnowledgeDocuments.get(i);
 			Map<String, Object> metadata = doc.getMetadata();
 			String knowledgeType = (String) metadata.get(DocumentMetadataConstant.CONCRETE_AGENT_KNOWLEDGE_TYPE);
 
-			// 根据知识类型调用不同的处理方法
 			if (KnowledgeType.FAQ.getCode().equals(knowledgeType) || KnowledgeType.QA.getCode().equals(knowledgeType)) {
 				processFaqOrQaKnowledge(doc, i, result);
 			}
@@ -234,13 +201,9 @@ public class EvidenceRecallNode implements NodeAction {
 				processDocumentKnowledge(doc, i, result);
 			}
 		}
-
 		return result.toString();
 	}
 
-	/**
-	 * 处理FAQ或QA类型的知识
-	 */
 	private void processFaqOrQaKnowledge(Document doc, int index, StringBuilder result) {
 		Map<String, Object> metadata = doc.getMetadata();
 		String content = doc.getText();
@@ -254,11 +217,9 @@ public class EvidenceRecallNode implements NodeAction {
 				AgentKnowledge knowledge = agentKnowledgeMapper.selectById(knowledgeId);
 				if (knowledge != null) {
 					String title = knowledge.getTitle();
-					// 格式：[来源: xxx] Q: xxx A: xxx
 					result.append(index + 1).append(". [来源: ");
 					result.append(title.isEmpty() ? "知识库" : title);
 					result.append("] Q: ").append(content).append(" A: ").append(knowledge.getContent()).append("\n");
-
 					log.debug("Successfully processed {} knowledge with title: {}", knowledgeType, title);
 				}
 				else {
@@ -267,20 +228,15 @@ public class EvidenceRecallNode implements NodeAction {
 			}
 			catch (Exception e) {
 				log.error("Error getting knowledge by id: {}", knowledgeId, e);
-				// 如果获取失败，使用原始内容
 				result.append(index + 1).append(". [来源: 知识库] ").append(content).append("\n");
 			}
 		}
 		else {
-			// 如果没有知识ID，使用原始内容
 			log.error("No knowledge id found for agent knowledge document: {}", doc.getId());
 			result.append(index + 1).append(". [来源: 知识库] ").append(content).append("\n");
 		}
 	}
 
-	/**
-	 * 处理DOCUMENT类型的知识
-	 */
 	private void processDocumentKnowledge(Document doc, int index, StringBuilder result) {
 		Map<String, Object> metadata = doc.getMetadata();
 		String content = doc.getText();
@@ -297,7 +253,6 @@ public class EvidenceRecallNode implements NodeAction {
 				if (knowledge != null) {
 					title = knowledge.getTitle();
 					sourceFilename = knowledge.getSourceFilename();
-
 					log.debug("Successfully processed {} knowledge with title: {}, source file: {}", knowledgeType,
 							title, sourceFilename);
 				}
@@ -310,7 +265,6 @@ public class EvidenceRecallNode implements NodeAction {
 			}
 		}
 
-		// 构建来源信息，格式为"标题-文件名"
 		String sourceInfo = title.isEmpty() ? "文档" : title;
 		if (!sourceFilename.isEmpty()) {
 			sourceInfo += "-" + sourceFilename;
@@ -329,14 +283,11 @@ public class EvidenceRecallNode implements NodeAction {
 		log.info("Outputting evidence content for {} documents", allDocuments.size());
 		sink.tryEmitNext("已找到 " + allDocuments.size() + " 条相关证据文档，如下是文档的部分信息\n");
 
-		// 只输出文档的摘要信息，而不是完整内容
+		// 限制每个文档摘要的长度，最多显示100个字符
 		for (int i = 0; i < allDocuments.size(); i++) {
 			Document doc = allDocuments.get(i);
 			String content = doc.getText();
-
-			// 限制每个文档摘要的长度，最多显示100个字符
 			String summary = content.length() > 100 ? content.substring(0, 100) + "..." : content;
-
 			sink.tryEmitNext(String.format("证据%d: %s\n", i + 1, summary));
 		}
 	}

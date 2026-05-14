@@ -1,5 +1,5 @@
 /*
- * Copyright 2024-2026 the original author or authors.
+ * Copyright 2026 the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -34,7 +34,13 @@ import java.util.Map;
 
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
-// 可行性评估节点，看需求是 数据分析/需要澄清 或者最终确认为自由闲聊
+/**
+ * 可行性评估节点，负责评估用户查询的可行性
+ *
+ * 模块职责：判断查询是数据分析、需要澄清还是自由闲聊
+ * 依赖关系：依赖LlmService
+ * 实现思路：调用LLM评估查询可行性，输出评估结果指导后续流程
+ */
 @Slf4j
 @Component
 @AllArgsConstructor
@@ -44,31 +50,22 @@ public class FeasibilityAssessmentNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-		// 获取canonical_query
 		String canonicalQuery = StateUtil.getCanonicalQuery(state);
-
-		// 获取召回的Schema
 		SchemaDTO recalledSchema = StateUtil.getObjectValue(state, TABLE_RELATION_OUTPUT, SchemaDTO.class);
-
-		// 获取证据信息
 		String evidence = StateUtil.getStringValue(state, EVIDENCE);
-
 		String multiTurn = StateUtil.getStringValue(state, MULTI_TURN_CONTEXT, "(无)");
 
-		// 构建可行性评估提示词
+		// 构建评估提示词
 		String prompt = PromptHelper.buildFeasibilityAssessmentPrompt(canonicalQuery, recalledSchema, evidence,
 				multiTurn);
 		log.debug("Built feasibility assessment prompt as follows \n {} \n", prompt);
 
-		// 调用LLM进行可行性评估
 		Flux<ChatResponse> responseFlux = llmService.callUser(prompt);
 
 		Flux<GraphResponse<StreamingOutput>> generator = FluxUtil.createStreamingGeneratorWithMessages(this.getClass(),
 				state, "正在进行可行性评估...", "可行性评估完成！", llmOutput -> {
-					// 获取评估结果
 					String assessmentResult = llmOutput.trim();
 					log.info("Feasibility assessment result: {}", assessmentResult);
-					// 返回评估结果
 					return Map.of(FEASIBILITY_ASSESSMENT_NODE_OUTPUT, assessmentResult);
 				}, responseFlux);
 		return Map.of(FEASIBILITY_ASSESSMENT_NODE_OUTPUT, generator);

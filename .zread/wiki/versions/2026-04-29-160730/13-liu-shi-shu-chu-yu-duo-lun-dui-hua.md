@@ -8,12 +8,12 @@ DataAgent 的流式输出与多轮对话系统由前端和后端协同工作，�
 graph TB
     subgraph 前端
         A[AgentRun.vue] -->|发送请求| B[GraphService]
-        B -->|EventSource| C[/api/stream/search]
-        D[ChatSessionSidebar] -->|EventSource| E[/api/agent/{id}/sessions/stream]
+        B -->|EventSource| C["/api/stream/search"]
+        D[ChatSessionSidebar] -->|EventSource| E["/api/agent/{id}/sessions/stream"]
         F[sessionStateManager] -->|管理运行状态| A
-        G[ChatService] -->|REST API| H[/api/sessions/...]
+        G[ChatService] -->|REST API| H["/api/sessions/..."]
     end
-
+    
     subgraph 后端
         C --> I[GraphController]
         I -->|Sinks.Many| J[GraphServiceImpl]
@@ -27,7 +27,7 @@ graph TB
         N --> P[ChatMessageService]
         J --> Q[MultiTurnContextManager]
     end
-
+    
     style A fill:#e1f5fe
     style J fill:#fff3e0
     style Q fill:#e8f5e9

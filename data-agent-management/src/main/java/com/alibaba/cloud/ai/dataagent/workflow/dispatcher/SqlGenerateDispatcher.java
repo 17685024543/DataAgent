@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.dispatcher;
 
 import com.alibaba.cloud.ai.dataagent.properties.DataAgentProperties;
@@ -28,7 +13,11 @@ import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 import static com.alibaba.cloud.ai.graph.StateGraph.END;
 
 /**
- * @author zhangshenghang
+ * SQL生成调度器，根据SQL生成结果决定工作流走向
+ *
+ * 模块职责：管理SQL生成的重试逻辑，失败时重试，成功后进入语义校验
+ * 依赖关系：被StateGraph调用，依赖DataAgentProperties配置
+ * 实现思路：检查生成结果和重试次数，决定是否重试或进入下一节点
  */
 @Slf4j
 @Component
@@ -42,7 +31,6 @@ public class SqlGenerateDispatcher implements EdgeAction {
 		Optional<Object> optional = state.value(SQL_GENERATE_OUTPUT);
 		if (optional.isEmpty()) {
 			int currentCount = state.value(SQL_GENERATE_COUNT, properties.getMaxSqlRetryCount());
-			// 生成失败，重新生成
 			if (currentCount < properties.getMaxSqlRetryCount()) {
 				log.info("SQL 生成失败，开始重试，当前次数: {}", currentCount);
 				return SQL_GENERATE_NODE;
@@ -50,6 +38,7 @@ public class SqlGenerateDispatcher implements EdgeAction {
 			log.error("SQL 生成失败，达到最大重试次数，结束流程");
 			return END;
 		}
+
 		String sqlGenerateOutput = (String) optional.get();
 		log.info("SQL 生成结果: {}", sqlGenerateOutput);
 

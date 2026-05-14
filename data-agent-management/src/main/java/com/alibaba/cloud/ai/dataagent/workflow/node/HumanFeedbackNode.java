@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.graph.OverAllState;
@@ -28,9 +13,11 @@ import java.util.Map;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * Human feedback node for plan review and modification.
+ * 人工反馈节点，实现Human-in-the-Loop工作流
  *
- * @author Makoto
+ * 模块职责：处理用户反馈，决定工作流下一步走向
+ * 依赖关系：被PlanExecutorNode调用
+ * 实现思路：根据用户批准或拒绝决定继续执行或重新规划
  */
 @Slf4j
 @Component
@@ -54,7 +41,6 @@ public class HumanFeedbackNode implements NodeAction {
 			return updated;
 		}
 
-		// 处理反馈结果
 		Object approvedValue = feedbackData.getOrDefault("feedback", true);
 		boolean approved = approvedValue instanceof Boolean approvedBoolean ? approvedBoolean
 				: Boolean.parseBoolean(approvedValue.toString());
@@ -71,11 +57,9 @@ public class HumanFeedbackNode implements NodeAction {
 			updated.put(PLAN_CURRENT_STEP, 1);
 			updated.put(HUMAN_REVIEW_ENABLED, true);
 
-			// 保存用户反馈内容
 			String feedbackContent = feedbackData.getOrDefault("feedback_content", "").toString();
 			updated.put(PLAN_VALIDATION_ERROR,
 					StringUtils.hasLength(feedbackContent) ? feedbackContent : "Plan rejected by user");
-			// 这边清空旧的计划输出
 			updated.put(PLANNER_NODE_OUTPUT, "");
 		}
 

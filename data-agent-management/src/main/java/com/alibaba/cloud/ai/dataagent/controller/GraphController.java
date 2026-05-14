@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.controller;
 
 import com.alibaba.cloud.ai.dataagent.dto.GraphRequest;
@@ -31,8 +16,11 @@ import static com.alibaba.cloud.ai.dataagent.constant.Constant.STREAM_EVENT_COMP
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.STREAM_EVENT_ERROR;
 
 /**
- * @author zhangshenghang
- * @author vlsmb
+ * 图谱工作流控制器
+ *
+ * 模块职责：处理智能体图谱（StateGraph）的流式分析请求
+ * 依赖关系：依赖GraphService处理工作流逻辑
+ * 实现思路：通过SSE实时推送图谱节点执行进度和结果
  */
 @Slf4j
 @RestController
@@ -43,6 +31,19 @@ public class GraphController {
 
 	private final GraphService graphService;
 
+	/**
+	 * SSE流式查询接口
+	 *
+	 * @param agentId 智能体ID
+	 * @param threadId 线程/会话ID
+	 * @param query 用户自然语言查询
+	 * @param humanFeedback 是否启用人工反馈
+	 * @param humanFeedbackContent 人工反馈的具体内容
+	 * @param rejectedPlan 用户是否拒绝了之前的执行计划
+	 * @param nl2sqlOnly 是否仅执行NL2SQL分析
+	 * @param response HTTP响应对象
+	 * @return Flux流式返回ServerSentEvent事件序列
+	 */
 	@GetMapping(value = "/stream/search", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public Flux<ServerSentEvent<GraphNodeResponse>> streamSearch(@RequestParam("agentId") String agentId,
 			@RequestParam(value = "threadId", required = false) String threadId, @RequestParam("query") String query,
@@ -50,13 +51,15 @@ public class GraphController {
 			@RequestParam(value = "humanFeedbackContent", required = false) String humanFeedbackContent,
 			@RequestParam(value = "rejectedPlan", required = false) boolean rejectedPlan,
 			@RequestParam(value = "nl2sqlOnly", required = false) boolean nl2sqlOnly, ServerHttpResponse response) {
-		// Set SSE-related HTTP headers
+		// 设置SSE相关的HTTP响应头，禁用缓存并保持长连接
 		response.getHeaders().add("Cache-Control", "no-cache");
 		response.getHeaders().add("Connection", "keep-alive");
 		response.getHeaders().add("Access-Control-Allow-Origin", "*");
 
+		// 创建事件发射器（单播模式），用于向客户端推送节点执行结果
 		Sinks.Many<ServerSentEvent<GraphNodeResponse>> sink = Sinks.many().unicast().onBackpressureBuffer();
 
+		// 构建GraphRequest请求对象
 		GraphRequest request = GraphRequest.builder()
 			.agentId(agentId)
 			.threadId(threadId)
@@ -66,14 +69,15 @@ public class GraphController {
 			.rejectedPlan(rejectedPlan)
 			.nl2sqlOnly(nl2sqlOnly)
 			.build();
+
+		// 启动图谱工作流的异步流式处理
 		graphService.graphStreamProcess(sink, request);
 
 		return sink.asFlux().filter(sse -> {
-			// 1. 如果 event 是 "complete" 或 "error"，直接放行（不管 text 是否为空）
+			// 过滤complete/error事件和空数据
 			if (STREAM_EVENT_COMPLETE.equals(sse.event()) || STREAM_EVENT_ERROR.equals(sse.event())) {
 				return true;
 			}
-			// 判断字符串是否为空
 			return sse.data() != null && sse.data().getText() != null && !sse.data().getText().isEmpty();
 		})
 			.doOnSubscribe(subscription -> log.info("Client subscribed to stream, threadId: {}", request.getThreadId()))
@@ -91,5 +95,4 @@ public class GraphController {
 			})
 			.doOnComplete(() -> log.info("Stream completed successfully, threadId: {}", request.getThreadId()));
 	}
-
 }

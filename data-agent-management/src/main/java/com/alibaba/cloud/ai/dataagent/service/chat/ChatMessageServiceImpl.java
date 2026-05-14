@@ -24,22 +24,52 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * Chat Message Service Class
+ * 聊天消息服务实现类
+ *
+ * <p>实现 {@link ChatMessageService} 接口，提供聊天消息的查询和保存功能。</p>
+ *
+ * <p>在项目中的位置：data-agent-service 层，{@link ChatMessageService} 接口的唯一实现类</p>
+ *
+ * <p>依赖组件：
+ * <ul>
+ *   <li>ChatMessageMapper - 聊天消息数据库访问层</li>
+ * </ul>
+ * </p>
+ *
+ * @author DataAgent Team
  */
 @Slf4j
 @Service
 @AllArgsConstructor
 public class ChatMessageServiceImpl implements ChatMessageService {
 
+	// 聊天消息数据库访问层
 	private final ChatMessageMapper chatMessageMapper;
 
+	/**
+	 * 根据会话ID查询聊天消息列表
+	 *
+	 * <p>通过 MyBatis Mapper 查询指定会话下的所有消息记录。</p>
+	 *
+	 * @param sessionId 会话唯一标识
+	 * @return 该会话下的聊天消息列表
+	 */
 	@Override
 	public List<ChatMessage> findBySessionId(String sessionId) {
 		return chatMessageMapper.selectBySessionId(sessionId);
 	}
 
+	/**
+	 * 保存聊天消息
+	 *
+	 * <p>将消息插入数据库，并记录日志。</p>
+	 *
+	 * @param message 要保存的聊天消息实体
+	 * @return 保存后的聊天消息实体
+	 */
 	@Override
 	public ChatMessage saveMessage(ChatMessage message) {
+		// 插入消息到数据库
 		chatMessageMapper.insert(message);
 		log.info("Saved message: {} for session: {}", message.getId(), message.getSessionId());
 		return message;

@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.graph.GraphResponse;
@@ -37,10 +22,11 @@ import java.util.Map;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * 根据Python代码的运行结果做总结分析
+ * Python代码分析节点
  *
- * @author vlsmb
- * @since 2025/7/30
+ * 模块职责：对Python执行结果进行总结分析
+ * 依赖关系：依赖LlmService
+ * 实现思路：调用LLM分析Python输出，提取关键洞察
  */
 @Slf4j
 @Component
@@ -51,8 +37,6 @@ public class PythonAnalyzeNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-
-		// Get context
 		String userQuery = StateUtil.getCanonicalQuery(state);
 		String pythonOutput = StateUtil.getStringValue(state, PYTHON_EXECUTE_NODE_OUTPUT);
 		int currentStep = PlanProcessUtil.getCurrentStepNumber(state);
@@ -60,11 +44,9 @@ public class PythonAnalyzeNode implements NodeAction {
 		Map<String, String> sqlExecuteResult = StateUtil.getObjectValue(state, SQL_EXECUTE_NODE_OUTPUT, Map.class,
 				new HashMap<>());
 
-		// 检查是否进入降级模式
 		boolean isFallbackMode = StateUtil.getObjectValue(state, PYTHON_FALLBACK_MODE, Boolean.class, false);
 
 		if (isFallbackMode) {
-			// 降级模式
 			String fallbackMessage = "Python 高级分析功能暂时不可用，出现错误";
 			log.warn("Python分析节点检测到降级模式，返回固定提示信息");
 

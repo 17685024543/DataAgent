@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.dataagent.dto.planner.ExecutionStep;
@@ -44,14 +29,11 @@ import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 import static com.alibaba.cloud.ai.dataagent.util.PlanProcessUtil.getCurrentExecutionStepInstruction;
 
 /**
- * Enhanced SQL generation node that handles SQL query regeneration with advanced
- * optimization features. This node is responsible for: - Multi-round SQL optimization and
- * refinement - Syntax validation and security analysis - Performance optimization and
- * intelligent caching - Handling execution exceptions and semantic consistency failures -
- * Managing retry logic with schema advice - Providing streaming feedback during
- * regeneration process
+ * SQL生成节点，负责根据自然语言生成SQL语句
  *
- * @author zhangshenghang
+ * 模块职责：调用LLM生成SQL，支持多轮重试、流式输出
+ * 依赖关系：依赖Nl2SqlService进行SQL生成
+ * 实现思路：检查重试次数，根据重试原因选择生成策略
  */
 @Slf4j
 @Component
@@ -64,7 +46,7 @@ public class SqlGenerateNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-		// 判断是否达到最大尝试次数
+		// 检查是否达到最大重试次数
 		int count = state.value(SQL_GENERATE_COUNT, 0);
 		if (count >= properties.getMaxSqlRetryCount()) {
 			ExecutionStep executionStep = PlanProcessUtil.getCurrentExecutionStep(state);
@@ -72,44 +54,43 @@ public class SqlGenerateNode implements NodeAction {
 					executionStep.getStep(), properties.getMaxSqlRetryCount(), count,
 					executionStep.getToolParameters().getInstruction());
 			log.error("SQL generation failed, reason: {}", sqlGenerateOutput);
+
 			Flux<ChatResponse> preFlux = Flux.just(ChatResponseUtil.createResponse(sqlGenerateOutput));
 			Flux<GraphResponse<StreamingOutput>> generator = FluxUtil.createStreamingGeneratorWithMessages(
 					this.getClass(), state, "正在进行重试评估...", "重试评估完成！",
 					retryOutput -> Map.of(SQL_GENERATE_OUTPUT, StateGraph.END, SQL_GENERATE_COUNT, 0), preFlux);
-			// reset the sql generate count
 			return Map.of(SQL_GENERATE_OUTPUT, generator);
 		}
 
-		// 获取planner分配的当前执行步骤的sql任务要求，每个步骤的sql任务是不同的。
-		// 不要拿 user query 这个总体的大任务。
+		// 获取当前执行步骤的SQL生成任务
 		String promptForSql = getCurrentExecutionStepInstruction(state);
 
-		// 准备生成SQL
 		String displayMessage;
 		Flux<String> sqlFlux;
 		SqlRetryDto retryDto = StateUtil.getObjectValue(state, SQL_REGENERATE_REASON, SqlRetryDto.class,
 				SqlRetryDto.empty());
 
 		if (retryDto.sqlExecuteFail()) {
+			// SQL执行失败触发的重试
 			displayMessage = "检测到SQL执行异常，开始重新生成SQL...";
 			sqlFlux = handleRetryGenerateSql(state, StateUtil.getStringValue(state, SQL_GENERATE_OUTPUT, ""),
 					retryDto.reason(), promptForSql);
 		}
 		else if (retryDto.semanticFail()) {
+			// 语义一致性校验失败触发的重试
 			displayMessage = "语义一致性校验未通过，开始重新生成SQL...";
 			sqlFlux = handleRetryGenerateSql(state, StateUtil.getStringValue(state, SQL_GENERATE_OUTPUT, ""),
 					retryDto.reason(), promptForSql);
 		}
 		else {
+			// 首次生成SQL
 			displayMessage = "开始生成SQL...";
 			sqlFlux = handleGenerateSql(state, promptForSql);
 		}
 
-		// 准备返回结果，同时需要清除一些状态数据
 		Map<String, Object> result = new HashMap<>(Map.of(SQL_GENERATE_OUTPUT, StateGraph.END, SQL_GENERATE_COUNT,
 				count + 1, SQL_REGENERATE_REASON, SqlRetryDto.empty()));
 
-		// Create display flux for user experience only
 		StringBuilder sqlCollector = new StringBuilder();
 		Flux<ChatResponse> preFlux = Flux.just(ChatResponseUtil.createResponse(displayMessage),
 				ChatResponseUtil.createPureResponse(TextType.SQL.getStartSign()));
@@ -120,6 +101,7 @@ public class SqlGenerateNode implements NodeAction {
 
 		Flux<GraphResponse<StreamingOutput>> generator = FluxUtil.createStreamingGeneratorWithMessages(this.getClass(),
 				state, v -> {
+					// 对SQL进行标准化修剪
 					String sql = nl2SqlService.sqlTrim(sqlCollector.toString());
 					result.put(SQL_GENERATE_OUTPUT, sql);
 					return result;

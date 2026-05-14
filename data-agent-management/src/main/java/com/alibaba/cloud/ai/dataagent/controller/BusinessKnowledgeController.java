@@ -28,6 +28,19 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * 业务知识管理控制器
+ *
+ * <p>管理业务知识（Business Knowledge），包括知识的新增、更新、删除、查询、召回状态更新、
+ * 批量刷新向量存储、重试向量化等操作。业务知识用于构建智能体的 RAG 检索知识库。</p>
+ *
+ * <p>请求路径前缀: {@code /api/business-knowledge}</p>
+ *
+ * <p>输入格式: JSON 请求体或路径参数</p>
+ * <p>输出格式: ApiResponse 封装的 JSON 响应</p>
+ *
+ * @see com.alibaba.cloud.ai.dataagent.service.business.BusinessKnowledgeService
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/business-knowledge")
@@ -35,14 +48,25 @@ import java.util.List;
 @AllArgsConstructor
 public class BusinessKnowledgeController {
 
+	/** 业务知识服务类，处理业务知识相关的业务逻辑 */
 	private final BusinessKnowledgeService businessKnowledgeService;
 
+	/**
+	 * 查询业务知识列表
+	 *
+	 * <p>支持按关键字搜索或按 Agent ID 查询，优先根据关键字进行全文检索。</p>
+	 *
+	 * @param agentIdStr Agent ID（字符串形式）
+	 * @param keyword    搜索关键字，可选参数
+	 * @return 业务知识列表 ApiResponse
+	 */
 	@GetMapping
 	public ApiResponse<List<BusinessKnowledgeVO>> list(@RequestParam(value = "agentId") String agentIdStr,
 			@RequestParam(value = "keyword", required = false) String keyword) {
 		List<BusinessKnowledgeVO> result;
 		Long agentId = Long.parseLong(agentIdStr);
 
+		// 根据关键字搜索或按 Agent ID 查询
 		if (StringUtils.hasText(keyword)) {
 			result = businessKnowledgeService.searchKnowledge(agentId, keyword);
 		}
@@ -52,6 +76,12 @@ public class BusinessKnowledgeController {
 		return ApiResponse.success("success list businessKnowledge", result);
 	}
 
+	/**
+	 * 根据 ID 获取业务知识详情
+	 *
+	 * @param id 业务知识主键 ID
+	 * @return 业务知识详情 ApiResponse
+	 */
 	@GetMapping("/{id}")
 	public ApiResponse<BusinessKnowledgeVO> get(@PathVariable(value = "id") Long id) {
 		BusinessKnowledgeVO vo = businessKnowledgeService.getKnowledgeById(id);
@@ -61,12 +91,25 @@ public class BusinessKnowledgeController {
 		return ApiResponse.success("success get businessKnowledge", vo);
 	}
 
+	/**
+	 * 创建业务知识
+	 *
+	 * @param knowledge 业务知识创建 DTO
+	 * @return 创建结果 ApiResponse
+	 */
 	@PostMapping
 	public ApiResponse<BusinessKnowledgeVO> create(@RequestBody @Validated CreateBusinessKnowledgeDTO knowledge) {
 		return ApiResponse.success("success create businessKnowledge",
 				businessKnowledgeService.addKnowledge(knowledge));
 	}
 
+	/**
+	 * 更新业务知识
+	 *
+	 * @param id       业务知识主键 ID
+	 * @param knowledge 包含更新字段的 DTO
+	 * @return 更新结果 ApiResponse
+	 */
 	@PutMapping("/{id}")
 	public ApiResponse<BusinessKnowledgeVO> update(@PathVariable(value = "id") Long id,
 			@RequestBody UpdateBusinessKnowledgeDTO knowledge) {
@@ -75,6 +118,12 @@ public class BusinessKnowledgeController {
 				businessKnowledgeService.updateKnowledge(id, knowledge));
 	}
 
+	/**
+	 * 删除业务知识
+	 *
+	 * @param id 业务知识主键 ID
+	 * @return 删除结果 ApiResponse
+	 */
 	@DeleteMapping("/{id}")
 	public ApiResponse<Boolean> delete(@PathVariable(value = "id") Long id) {
 		if (businessKnowledgeService.getKnowledgeById(id) == null) {
@@ -84,6 +133,13 @@ public class BusinessKnowledgeController {
 		return ApiResponse.success("success delete businessKnowledge");
 	}
 
+	/**
+	 * 更新业务知识的召回状态
+	 *
+	 * @param id       业务知识主键 ID
+	 * @param isRecall 是否参与召回
+	 * @return 更新结果 ApiResponse
+	 */
 	@PostMapping("/recall/{id}")
 	public ApiResponse<Boolean> recallKnowledge(@PathVariable(value = "id") Long id,
 			@RequestParam(value = "isRecall") Boolean isRecall) {
@@ -91,6 +147,14 @@ public class BusinessKnowledgeController {
 		return ApiResponse.success("success update recall businessKnowledge");
 	}
 
+	/**
+	 * 批量刷新所有业务知识到向量存储
+	 *
+	 * <p>将指定 Agent 下所有业务知识重新写入向量存储，用于索引重建或数据同步。</p>
+	 *
+	 * @param agentId Agent ID
+	 * @return 刷新结果 ApiResponse
+	 */
 	@PostMapping("/refresh-vector-store")
 	public ApiResponse<Boolean> refreshAllKnowledgeToVectorStore(@RequestParam(value = "agentId") String agentId) {
 		// 校验 agentId 不为空和空字符串
@@ -108,6 +172,14 @@ public class BusinessKnowledgeController {
 		}
 	}
 
+	/**
+	 * 重试指定业务知识的向量化操作
+	 *
+	 * <p>当向量化失败时，可调用此接口重新执行嵌入操作。</p>
+	 *
+	 * @param id 业务知识主键 ID
+	 * @return 重试结果 ApiResponse
+	 */
 	@PostMapping("/retry-embedding/{id}")
 	public ApiResponse<Boolean> retryEmbedding(@PathVariable(value = "id") Long id) {
 		businessKnowledgeService.retryEmbedding(id);

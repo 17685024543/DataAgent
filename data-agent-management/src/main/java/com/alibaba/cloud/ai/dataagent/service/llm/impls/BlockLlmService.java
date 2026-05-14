@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.service.llm.impls;
 
 import com.alibaba.cloud.ai.dataagent.service.aimodelconfig.AiModelRegistry;
@@ -22,6 +7,13 @@ import org.springframework.ai.chat.model.ChatResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+/**
+ * 阻塞模式LLM服务实现类
+ *
+ * 模块职责：同步调用LLM，等待完整响应后返回
+ * 依赖关系：依赖AiModelRegistry获取ChatClient
+ * 实现思路：使用Mono.fromCallable将阻塞调用转为响应式
+ */
 @AllArgsConstructor
 public class BlockLlmService implements LlmService {
 
@@ -29,6 +21,7 @@ public class BlockLlmService implements LlmService {
 
 	@Override
 	public Flux<ChatResponse> call(String system, String user) {
+		// Mono.fromCallable将阻塞调用转为响应式，flux()适配接口返回类型
 		return Mono
 			.fromCallable(() -> registry.getChatClient().prompt().system(system).user(user).call().chatResponse())
 			.flux();

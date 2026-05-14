@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.dataagent.dto.planner.ExecutionStep;
@@ -43,14 +28,11 @@ import java.util.Map;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * Report generation node that creates comprehensive analysis reports based on execution
- * results.
+ * 报告生成节点
  *
- * This node is responsible for: - Generating detailed analysis reports from SQL execution
- * results - Summarizing data insights and findings - Providing comprehensive answers to
- * user queries - Creating structured final output for users
- *
- * @author zhangshenghang
+ * 模块职责：汇总执行结果生成最终分析报告
+ * 依赖关系：依赖LlmService、UserPromptService
+ * 实现思路：收集SQL和Python执行结果，调用LLM生成Markdown报告
  */
 @Slf4j
 @Component
@@ -71,8 +53,6 @@ public class ReportGeneratorNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-
-		// Get necessary input parameters
 		String plannerNodeOutput = StateUtil.getStringValue(state, PLANNER_NODE_OUTPUT);
 		String userInput = StateUtil.getCanonicalQuery(state);
 		Integer currentStep = StateUtil.getObjectValue(state, PLAN_CURRENT_STEP, Integer.class, 1);
@@ -80,12 +60,10 @@ public class ReportGeneratorNode implements NodeAction {
 		HashMap<String, String> executionResults = StateUtil.getObjectValue(state, SQL_EXECUTE_NODE_OUTPUT,
 				HashMap.class, new HashMap<>());
 
-		// Parse plan and get current step
 		Plan plan = converter.convert(plannerNodeOutput);
 		ExecutionStep executionStep = getCurrentExecutionStep(plan, currentStep);
 		String summaryAndRecommendations = executionStep.getToolParameters().getSummaryAndRecommendations();
 
-		// Get agent id from state
 		String agentIdStr = StateUtil.getStringValue(state, AGENT_ID);
 		Long agentId = null;
 		try {
@@ -94,16 +72,13 @@ public class ReportGeneratorNode implements NodeAction {
 			}
 		}
 		catch (NumberFormatException ignore) {
-			// ignore parse error, treat as global config
 		}
 
-		// Generate report streaming flux
 		Flux<ChatResponse> reportGenerationFlux = generateReport(userInput, plan, executionResults,
 				summaryAndRecommendations, agentId);
 
 		TextType reportTextType = TextType.MARK_DOWN;
 
-		// Use utility class to create streaming generator with content collection
 		Flux<GraphResponse<StreamingOutput>> generator = FluxUtil.createStreamingGeneratorWithMessages(this.getClass(),
 				state, "开始生成报告...", "报告生成完成！", reportContent -> {
 					log.info("Generated report content: {}", reportContent);
@@ -121,9 +96,6 @@ public class ReportGeneratorNode implements NodeAction {
 		return Map.of(RESULT, generator);
 	}
 
-	/**
-	 * Gets the current execution step from the plan.
-	 */
 	private ExecutionStep getCurrentExecutionStep(Plan plan, Integer currentStep) {
 		List<ExecutionStep> executionPlan = plan.getExecutionPlan();
 		if (executionPlan == null || executionPlan.isEmpty()) {
@@ -138,18 +110,11 @@ public class ReportGeneratorNode implements NodeAction {
 		return executionPlan.get(stepIndex);
 	}
 
-	/**
-	 * Generates the analysis report.
-	 */
 	private Flux<ChatResponse> generateReport(String userInput, Plan plan, HashMap<String, String> executionResults,
 			String summaryAndRecommendations, Long agentId) {
-		// Build user requirements and plan description
 		String userRequirementsAndPlan = buildUserRequirementsAndPlan(userInput, plan);
-
-		// Build analysis steps and data results description
 		String analysisStepsAndData = buildAnalysisStepsAndData(plan, executionResults);
 
-		// Get optimization configs if available (优先按智能体加载)
 		List<UserPromptConfig> optimizationConfigs = promptConfigService.getOptimizationConfigs("report-generator",
 				agentId);
 
@@ -159,17 +124,12 @@ public class ReportGeneratorNode implements NodeAction {
 		return llmService.callUser(reportPrompt);
 	}
 
-	/**
-	 * Builds user requirements and plan description.
-	 */
 	private String buildUserRequirementsAndPlan(String userInput, Plan plan) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("## 用户原始需求\n");
 		sb.append(userInput).append("\n\n");
-
 		sb.append("## 执行计划概述\n");
 		sb.append("**思考过程**: ").append(plan.getThoughtProcess()).append("\n\n");
-
 		sb.append("## 详细执行步骤\n");
 		List<ExecutionStep> executionPlan = plan.getExecutionPlan();
 		for (int i = 0; i < executionPlan.size(); i++) {
@@ -185,9 +145,6 @@ public class ReportGeneratorNode implements NodeAction {
 		return sb.toString();
 	}
 
-	/**
-	 * Builds analysis steps and data results description.
-	 */
 	private String buildAnalysisStepsAndData(Plan plan, HashMap<String, String> executionResults) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("## 数据执行结果\n");

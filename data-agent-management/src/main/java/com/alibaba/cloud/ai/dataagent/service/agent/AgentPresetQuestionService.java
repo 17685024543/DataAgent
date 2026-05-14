@@ -19,43 +19,86 @@ import com.alibaba.cloud.ai.dataagent.entity.AgentPresetQuestion;
 
 import java.util.List;
 
+/**
+ * 智能体预设问题服务接口
+ *
+ * <p>定义了智能体预设问题（AgentPresetQuestion）的管理操作，
+ * 包括按智能体ID查询、创建、更新、删除以及批量保存等操作。</p>
+ *
+ * <p>在项目中的位置：data-agent-service 层，agent 子模块</p>
+ *
+ * <p>预设问题用于在会话开始或无输入时，引导用户与智能体进行交互，
+ * 可以按权重（sortOrder）排序控制展示顺序。</p>
+ *
+ * <p>输入：智能体ID、预设问题实体</p>
+ * <p>输出：AgentPresetQuestion 实体列表</p>
+ *
+ * @author DataAgent Team
+ */
 public interface AgentPresetQuestionService {
 
 	/**
-	 * Get the list of preset questions by agent ID (only active ones, ordered by
-	 * sort_order and id)
+	 * 根据智能体ID获取活跃的预设问题列表
+	 *
+	 * <p>只返回 isActive=true 的记录，按 sortOrder 和 id 升序排列。</p>
+	 *
+	 * @param agentId 智能体ID
+	 * @return 活跃的预设问题列表
 	 */
 	List<AgentPresetQuestion> findByAgentId(Long agentId);
 
 	/**
-	 * Get all preset questions by agent ID (including inactive ones, ordered by
-	 * sort_order and id)
+	 * 获取智能体下的所有预设问题（包括非活跃的）
+	 *
+	 * <p>返回全部记录，按 sortOrder 和 id 升序排列。</p>
+	 *
+	 * @param agentId 智能体ID
+	 * @return 全部预设问题列表
 	 */
 	List<AgentPresetQuestion> findAllByAgentId(Long agentId);
 
 	/**
-	 * Create a new preset question
+	 * 创建新的预设问题
+	 *
+	 * <p>如果未设置 sortOrder，则默认为 0；如果未设置 isActive，则默认为 true。</p>
+	 *
+	 * @param question 预设问题实体
+	 * @return 创建后的预设问题实体
 	 */
 	AgentPresetQuestion create(AgentPresetQuestion question);
 
 	/**
-	 * Update an existing preset question
+	 * 更新已有的预设问题
+	 *
+	 * @param id       预设问题ID
+	 * @param question 更新后的预设问题实体
 	 */
 	void update(Long id, AgentPresetQuestion question);
 
 	/**
-	 * Delete a preset question by ID
+	 * 根据ID删除预设问题
+	 *
+	 * @param id 预设问题ID
 	 */
 	void deleteById(Long id);
 
 	/**
-	 * Delete all preset questions for a given agent
+	 * 删除指定智能体下的所有预设问题
+	 *
+	 * <p>通常在批量更新预设问题时，先清除旧的再插入新的。</p>
+	 *
+	 * @param agentId 智能体ID
 	 */
 	void deleteByAgentId(Long agentId);
 
 	/**
-	 * Batch save preset questions: delete all existing ones for the agent, then insert
-	 * the new list
+	 * 批量保存智能体的预设问题
+	 *
+	 * <p>全量替换策略：先删除该智能体下所有已有的预设问题，然后插入新的列表。
+	 * 新插入的预设问题会按照列表顺序设置 sortOrder。</p>
+	 *
+	 * @param agentId  智能体ID
+	 * @param questions 新的预设问题列表
 	 */
 	void batchSave(Long agentId, List<AgentPresetQuestion> questions);
 

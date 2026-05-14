@@ -38,7 +38,17 @@ import reactor.core.scheduler.Schedulers;
 import java.util.List;
 
 /**
- * Agent Knowledge Management Controller
+ * Agent 知识管理控制器
+ *
+ * <p>负责 Agent 知识库（Knowledge）的 CRUD 操作，包括知识的创建（支持文件上传）、更新、删除、
+ * 分页查询、召回状态更新、向量化重试等功能。</p>
+ *
+ * <p>请求路径前缀: {@code /api/agent-knowledge}</p>
+ *
+ * <p>输入格式: JSON 请求体或 multipart/form-data（文件上传场景）</p>
+ * <p>输出格式: ApiResponse 或 PageResponse 封装的 JSON 响应</p>
+ *
+ * @see com.alibaba.cloud.ai.dataagent.service.knowledge.AgentKnowledgeService
  */
 @Slf4j
 @RestController
@@ -47,10 +57,14 @@ import java.util.List;
 @AllArgsConstructor
 public class AgentKnowledgeController {
 
+	/** Agent 知识服务类，处理知识相关的业务逻辑 */
 	private final AgentKnowledgeService agentKnowledgeService;
 
 	/**
-	 * Query knowledge details by ID
+	 * 根据 ID 查询知识详情
+	 *
+	 * @param id 知识主键 ID
+	 * @return 包含知识详情的 ApiResponse
 	 */
 	@GetMapping("/{id}")
 	public ApiResponse<AgentKnowledgeVO> getKnowledgeById(@PathVariable("id") Integer id) {
@@ -70,7 +84,19 @@ public class AgentKnowledgeController {
 	}
 
 	/**
-	 * Create knowledge,supporting file upload
+	 * 创建知识，支持文件上传
+	 *
+	 * <p>根据是否有文件上传，分别走同步处理或异步文件读取流程。
+	 * 文件上传时先读取文件内容到内存，再构建知识 DTO 进行创建。</p>
+	 *
+	 * @param agentId     Agent ID
+	 * @param title       知识标题
+	 * @param type        知识类型
+	 * @param question    关联问题（可选）
+	 * @param content     知识内容（可选）
+	 * @param filePart    上传的文件（可选）
+	 * @param splitterType 分片策略类型（可选）
+	 * @return 创建结果 Mono 响应
 	 */
 	@PostMapping(value = "/create", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public Mono<ApiResponse<AgentKnowledgeVO>> createKnowledge(@RequestPart("agentId") String agentId,
@@ -110,6 +136,18 @@ public class AgentKnowledgeController {
 		});
 	}
 
+	/**
+	 * 构建创建知识的 DTO 对象
+	 *
+	 * @param agentId      Agent ID
+	 * @param title        知识标题
+	 * @param type         知识类型
+	 * @param question     关联问题
+	 * @param content      知识内容
+	 * @param file         上传的文件对象
+	 * @param splitterType 分片策略类型
+	 * @return 构建完成的 CreateKnowledgeDTO
+	 */
 	private CreateKnowledgeDTO buildCreateKnowledgeDTO(String agentId, String title, String type, String question,
 			String content, MultipartFile file, String splitterType) {
 		CreateKnowledgeDTO dto = new CreateKnowledgeDTO();
@@ -124,7 +162,11 @@ public class AgentKnowledgeController {
 	}
 
 	/**
-	 * Update knowledge
+	 * 更新知识
+	 *
+	 * @param id                 知识主键 ID
+	 * @param updateKnowledgeDto 更新的 DTO 对象
+	 * @return 更新后的知识对象 ApiResponse
 	 */
 	@PutMapping("/{id}")
 	public ApiResponse<AgentKnowledgeVO> updateKnowledge(@PathVariable("id") Integer id,
@@ -133,6 +175,13 @@ public class AgentKnowledgeController {
 		return ApiResponse.success("更新成功", knowledge);
 	}
 
+	/**
+	 * 更新知识的召回状态
+	 *
+	 * @param id        知识主键 ID
+	 * @param isRecall  是否参与召回
+	 * @return 更新结果 ApiResponse
+	 */
 	@PutMapping("/recall/{id}")
 	public ApiResponse<AgentKnowledgeVO> updateRecallStatus(@PathVariable Integer id,
 			@RequestParam(value = "isRecall") Boolean isRecall) {
@@ -141,7 +190,12 @@ public class AgentKnowledgeController {
 	}
 
 	/**
-	 * Delete knowledge
+	 * 删除知识
+	 *
+	 * <p>删除操作异步执行，会等待后台删除相关资源（如向量存储）。</p>
+	 *
+	 * @param id 知识主键 ID
+	 * @return 删除结果 ApiResponse
 	 */
 	@DeleteMapping("/{id}")
 	public ApiResponse<Boolean> deleteKnowledge(@PathVariable("id") Integer id) {
@@ -149,6 +203,12 @@ public class AgentKnowledgeController {
 				: ApiResponse.error("删除失败");
 	}
 
+	/**
+	 * 分页查询知识列表
+	 *
+	 * @param queryDTO 分页查询条件 DTO
+	 * @return 分页结果 PageResponse
+	 */
 	@PostMapping("/query/page")
 	public PageResponse<List<AgentKnowledgeVO>> queryByPage(@Valid @RequestBody AgentKnowledgeQueryDTO queryDTO) {
 		try {
@@ -162,6 +222,14 @@ public class AgentKnowledgeController {
 		}
 	}
 
+	/**
+	 * 重新执行知识的向量化操作
+	 *
+	 * <p>当知识向量化失败或需要更新时，可调用此接口重试。如果是文件解析则需要等待较长时间。</p>
+	 *
+	 * @param id 知识主键 ID
+	 * @return 重试结果 ApiResponse
+	 */
 	@PostMapping("/retry-embedding/{id}")
 	public ApiResponse<AgentKnowledgeVO> retryEmbedding(@PathVariable Integer id) {
 		agentKnowledgeService.retryEmbedding(id);

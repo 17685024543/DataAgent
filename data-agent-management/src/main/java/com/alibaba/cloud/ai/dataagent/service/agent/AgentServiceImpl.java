@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.service.agent;
 
 import com.alibaba.cloud.ai.dataagent.entity.Agent;
@@ -29,55 +14,110 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
- * Agent Service Class
+ * 智能体服务实现类
+ *
+ * 模块职责：提供智能体的完整生命周期管理，包括增删改查、API Key管理、
+ *          头像文件管理和向量数据的关联清理。
+ *
+ * 核心功能：
+ * - 智能体CRUD操作：创建、查询、更新、删除智能体
+ * - API Key管理：生成、重置、删除、启用/禁用API Key
+ * - 关联数据清理：删除智能体时同步清理向量数据和头像文件
+ *
+ * 依赖关系：
+ * - AgentMapper：智能体数据库访问层
+ * - AgentVectorStoreService：向量存储服务，用于管理智能体的向量数据
+ * - FileStorageService：文件存储服务，用于管理智能体头像文件
+ * - ApiKeyUtil：API Key生成和脱敏工具类
  */
 @Slf4j
 @Service
 @AllArgsConstructor
 public class AgentServiceImpl implements AgentService {
 
+	// 智能体数据库访问层
 	private final AgentMapper agentMapper;
 
+	// 向量存储服务，用于管理智能体的向量数据
 	private final AgentVectorStoreService agentVectorStoreService;
 
+	// 文件存储服务，用于管理智能体头像等文件
 	private final FileStorageService fileStorageService;
 
+	/**
+	 * 获取所有智能体列表
+	 *
+	 * @return 全部智能体列表
+	 */
 	@Override
 	public List<Agent> findAll() {
 		return agentMapper.findAll();
 	}
 
+	/**
+	 * 根据ID获取智能体详情
+	 *
+	 * @param id 智能体ID
+	 * @return 智能体实体，未找到时返回 null
+	 */
 	@Override
 	public Agent findById(Long id) {
 		return agentMapper.findById(id);
 	}
 
+	/**
+	 * 按状态查询智能体列表
+	 *
+	 * @param status 智能体状态，如 "published"、"draft" 等
+	 * @return 符合条件的智能体列表
+	 */
 	@Override
 	public List<Agent> findByStatus(String status) {
 		return agentMapper.findByStatus(status);
 	}
 
+	/**
+	 * 根据关键字搜索智能体
+	 *
+	 * <p>通过 MyBatis Mapper 执行模糊搜索。</p>
+	 *
+	 * @param keyword 搜索关键字
+	 * @return 匹配到的智能体列表
+	 */
 	@Override
 	public List<Agent> search(String keyword) {
 		return agentMapper.searchByKeyword(keyword);
 	}
 
+	/**
+	 * 保存（创建或更新）智能体
+	 *
+	 * <p>操作逻辑：
+	 * <ul>
+	 *   <li>如果 id 为 null，执行新增操作：设置创建时间和更新时间，初始化 API Key 状态为禁用</li>
+	 *   <li>如果 id 不为 null，执行更新操作：只更新更新时间</li>
+	 * </ul>
+	 * </p>
+	 *
+	 * @param agent 智能体实体
+	 * @return 保存后的智能体实体
+	 */
 	@Override
 	public Agent save(Agent agent) {
 		LocalDateTime now = LocalDateTime.now();
 
 		if (agent.getId() == null) {
-			// Add
+			// 新增操作：设置创建时间和更新时间
 			agent.setCreateTime(now);
 			agent.setUpdateTime(now);
+			// 默认禁用 API Key
 			if (agent.getApiKeyEnabled() == null) {
 				agent.setApiKeyEnabled(0);
 			}
-
 			agentMapper.insert(agent);
 		}
 		else {
-			// Update
+			// 更新操作：只更新更新时间
 			agent.setUpdateTime(now);
 			if (agent.getApiKeyEnabled() == null) {
 				agent.setApiKeyEnabled(0);
@@ -88,6 +128,20 @@ public class AgentServiceImpl implements AgentService {
 		return agent;
 	}
 
+	/**
+	 * 根据ID删除智能体
+	 *
+	 * <p>删除操作包含以下步骤：
+	 * <ol>
+	 *   <li>获取头像文件路径用于后续清理</li>
+	 *   <li>从数据库中删除智能体记录</li>
+	 *   <li>清理关联的向量数据（失败不影响主流程）</li>
+	 *   <li>清理头像文件（失败不影响主流程）</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param id 要删除的智能体ID
+	 */
 	@Override
 	public void deleteById(Long id) {
 		try {
@@ -95,10 +149,10 @@ public class AgentServiceImpl implements AgentService {
 			Agent existing = agentMapper.findById(id);
 			String avatar = existing != null ? existing.getAvatar() : null;
 
-			// Delete agent record from database
+			// 删除数据库中的智能体记录
 			agentMapper.deleteById(id);
 
-			// Also clean up the agent's vector data
+			// 清理关联的向量数据（向量删除失败不影响主流程）
 			if (agentVectorStoreService != null) {
 				try {
 					agentVectorStoreService.deleteDocumentsByMetedata(id.toString(), new HashMap<>());
@@ -106,7 +160,7 @@ public class AgentServiceImpl implements AgentService {
 				}
 				catch (Exception vectorException) {
 					log.warn("Failed to delete vector data for agent: {}, error: {}", id, vectorException.getMessage());
-					// Vector data deletion failure does not affect the main process
+					// 向量数据删除失败不影响主流程
 				}
 			}
 
@@ -130,30 +184,64 @@ public class AgentServiceImpl implements AgentService {
 		}
 	}
 
+	/**
+	 * 为智能体生成新的 API Key
+	 *
+	 * <p>生成新的 API Key 并启用，将旧 Key 覆盖。</p>
+	 *
+	 * @param id 智能体ID
+	 * @return 更新后的智能体实体
+	 */
 	@Override
 	public Agent generateApiKey(Long id) {
 		Agent agent = requireAgent(id);
+		// 生成新的 API Key
 		String apiKey = ApiKeyUtil.generate();
+		// 更新数据库：存储新的 Key 并设置为启用状态
 		agentMapper.updateApiKey(id, apiKey, 1);
 		agent.setApiKey(apiKey);
 		agent.setApiKeyEnabled(1);
 		return agent;
 	}
 
+	/**
+	 * 重置智能体的 API Key
+	 *
+	 * <p>内部调用 {@link #generateApiKey(Long)} 方法生成新的 Key。</p>
+	 *
+	 * @param id 智能体ID
+	 * @return 更新后的智能体实体
+	 */
 	@Override
 	public Agent resetApiKey(Long id) {
 		return generateApiKey(id);
 	}
 
+	/**
+	 * 删除智能体的 API Key
+	 *
+	 * <p>将 API Key 设置为 null 并禁用。</p>
+	 *
+	 * @param id 智能体ID
+	 * @return 更新后的智能体实体
+	 */
 	@Override
 	public Agent deleteApiKey(Long id) {
 		Agent agent = requireAgent(id);
+		// 将 API Key 清空并禁用
 		agentMapper.updateApiKey(id, null, 0);
 		agent.setApiKey(null);
 		agent.setApiKeyEnabled(0);
 		return agent;
 	}
 
+	/**
+	 * 启用或禁用智能体的 API Key
+	 *
+	 * @param id     智能体ID
+	 * @param enabled true 表示启用，false 表示禁用
+	 * @return 更新后的智能体实体
+	 */
 	@Override
 	public Agent toggleApiKey(Long id, boolean enabled) {
 		agentMapper.toggleApiKey(id, enabled ? 1 : 0);
@@ -162,6 +250,12 @@ public class AgentServiceImpl implements AgentService {
 		return agent;
 	}
 
+	/**
+	 * 获取智能体 API Key 的脱敏信息
+	 *
+	 * @param id 智能体ID
+	 * @return 脱敏后的 API Key 字符串（如 "sk-abc123***"），如果不存在则返回 null
+	 */
 	@Override
 	public String getApiKeyMasked(Long id) {
 		Agent agent = requireAgent(id);
@@ -172,6 +266,13 @@ public class AgentServiceImpl implements AgentService {
 		return ApiKeyUtil.mask(apiKey);
 	}
 
+	/**
+	 * 根据ID获取智能体，如果不存在则抛出异常
+	 *
+	 * @param id 智能体ID
+	 * @return 智能体实体
+	 * @throws IllegalArgumentException 如果智能体不存在
+	 */
 	private Agent requireAgent(Long id) {
 		Agent agent = agentMapper.findById(id);
 		if (agent == null) {

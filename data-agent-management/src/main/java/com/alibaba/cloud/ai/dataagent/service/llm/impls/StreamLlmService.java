@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.service.llm.impls;
 
 import com.alibaba.cloud.ai.dataagent.service.aimodelconfig.AiModelRegistry;
@@ -21,6 +6,13 @@ import lombok.AllArgsConstructor;
 import org.springframework.ai.chat.model.ChatResponse;
 import reactor.core.publisher.Flux;
 
+/**
+ * 流式模式LLM服务实现类
+ *
+ * 模块职责：通过Flux流式返回LLM生成的增量token
+ * 依赖关系：依赖AiModelRegistry获取ChatClient
+ * 实现思路：使用stream()方法开启流式调用
+ */
 @AllArgsConstructor
 public class StreamLlmService implements LlmService {
 
@@ -28,6 +20,7 @@ public class StreamLlmService implements LlmService {
 
 	@Override
 	public Flux<ChatResponse> call(String system, String user) {
+		// 使用stream()开启流式调用，逐步返回token
 		return registry.getChatClient().prompt().system(system).user(user).stream().chatResponse();
 	}
 

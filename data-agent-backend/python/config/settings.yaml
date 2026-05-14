@@ -1,0 +1,46 @@
+# DataAgent Python Backend Configuration
+# Override via environment variables: DATA_AGENT_<SECTION>_<KEY>
+
+database:
+  url: "mysql+pymysql://root:Qinchao%40001010@127.0.0.1:3306/saa_data_agent?charset=utf8mb4"
+  pool_size: 10
+  max_overflow: 20
+  pool_recycle: 3600
+
+vector_store:
+  type: "memory"  # memory or elasticsearch
+  persist_path: "data/vector_store.pkl"
+  elasticsearch_url: "http://localhost:9200"
+  # Search thresholds
+  table_topk_limit: 10
+  table_similarity_threshold: 0.2
+  default_topk_limit: 8
+  default_similarity_threshold: 0.4
+
+code_executor:
+  mode: "local"  # local, docker, ai-sim
+  python_max_tries_count: 5
+  timeout_seconds: 30
+  max_memory_mb: 512
+  docker_image: "continuumio/anaconda3:latest"
+  docker_remote_url: null
+
+max_sql_retry_count: 10
+max_plan_repair_attempts: 3
+max_table_relation_retries: 3
+max_python_retry_count: 5
+max_turn_history: 5
+
+file:
+  type: "local"  # local or oss
+  path: "uploads"
+  url_prefix: "/uploads"
+
+langfuse:
+  enabled: false
+  otlp_endpoint: "http://localhost:4318"
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 1

@@ -25,7 +25,13 @@ import org.springframework.beans.factory.FactoryBean;
 import org.springframework.stereotype.Component;
 
 /**
- * 运行Python任务的容器池（工厂Bean）
+ * 代码执行容器池工厂类（Factory Bean），根据配置创建对应的 {@link CodePoolExecutorService} 实现。
+ * <p>
+ * 读取 {@link CodeExecutorProperties} 中的 {@code code-pool-executor} 配置，
+ * 选择创建 Docker、本地进程或 AI 模拟的代码执行器。
+ * <p>
+ * 在项目中的位置：由 Spring 容器管理，在应用启动时自动装配 {@link CodePoolExecutorService} 单例 Bean。
+ * 被 Workflow 中的 Python 执行节点通过依赖注入使用。
  *
  * @author vlsmb
  * @since 2025/7/28
@@ -34,10 +40,29 @@ import org.springframework.stereotype.Component;
 @AllArgsConstructor
 public class CodePoolExecutorServiceFactory implements FactoryBean<CodePoolExecutorService> {
 
+	/**
+	 * 代码执行器配置属性，包含执行方式选择、容器数量、超时时间等配置。
+	 */
 	private final CodeExecutorProperties properties;
 
+	/**
+	 * LLM 服务，用于 AI 模拟执行模式下的代码模拟运行。
+	 */
 	private final LlmService llmService;
 
+	/**
+	 * 根据配置返回对应的代码执行容器池实现。
+	 * <p>
+	 * 支持的枚举值：
+	 * <ul>
+	 *   <li>{@code DOCKER} - {@link com.alibaba.cloud.ai.dataagent.service.code.impls.DockerCodePoolExecutorService}</li>
+	 *   <li>{@code LOCAL} - {@link com.alibaba.cloud.ai.dataagent.service.code.impls.LocalCodePoolExecutorService}</li>
+	 *   <li>{@code AI_SIMULATION} - {@link com.alibaba.cloud.ai.dataagent.service.code.impls.AiSimulationCodeExecutorService}</li>
+	 * </ul>
+	 *
+	 * @return 对应的 CodePoolExecutorService 实现
+	 * @throws IllegalStateException 如果配置了未知的执行器类型
+	 */
 	@Override
 	public CodePoolExecutorService getObject() {
 		return switch (properties.getCodePoolExecutor()) {
@@ -49,6 +74,11 @@ public class CodePoolExecutorServiceFactory implements FactoryBean<CodePoolExecu
 		};
 	}
 
+	/**
+	 * 返回工厂生产的对象类型。
+	 *
+	 * @return CodePoolExecutorService 接口类
+	 */
 	@Override
 	public Class<?> getObjectType() {
 		return CodePoolExecutorService.class;

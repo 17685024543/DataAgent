@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.dispatcher;
 
 import com.alibaba.cloud.ai.dataagent.dto.datasource.SqlRetryDto;
@@ -24,7 +9,11 @@ import lombok.extern.slf4j.Slf4j;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * @author zhangshenghang
+ * SQL执行调度器，根据SQL执行结果决定工作流走向
+ *
+ * 模块职责：判断SQL执行成功还是失败，失败则重试，成功则继续执行计划
+ * 依赖关系：被StateGraph调用，根据SqlExecuteNode的输出路由
+ * 实现思路：检查SqlRetryDto决定路由方向
  */
 @Slf4j
 public class SQLExecutorDispatcher implements EdgeAction {

@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout *)",
+      "Bash(git fetch *)",
+      "Bash(gh api *)",
+      "Skill(opsx:new)",
+      "Bash(openspec status *)",
+      "Bash(openspec instructions *)",
+      "Bash(openspec list *)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git reset *)",
+      "Bash(mysql *)",
+      "Bash(conda run *)",
+      "Bash(taskkill *)",
+      "Bash(curl -s http://localhost:8000/api/health)"
+    ]
+  }
+}

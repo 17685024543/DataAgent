@@ -46,54 +46,127 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// todo: 检查Mapper的返回值，判断是否执行成功（或者对Mapper进行AOP）
+/**
+ * 数据源管理服务实现类
+ *
+ * <p>实现数据源（Datasource）的完整生命周期管理，包括：
+ * <ul>
+ *   <li>数据源的创建、更新、删除</li>
+ *   <li>连接测试</li>
+ *   <li>数据源的表和字段查询</li>
+ *   <li>逻辑外键关系管理</li>
+ * </ul>
+ * </p>
+ *
+ * <p>在项目中的位置：data-agent-service 层，{@link DatasourceService} 接口的唯一实现类</p>
+ *
+ * <p>依赖组件：
+ * <ul>
+ *   <li>DatasourceMapper - 数据源数据库访问层</li>
+ *   <li>AgentDatasourceMapper - 智能体数据源关联访问层</li>
+ *   <li>LogicalRelationMapper - 逻辑外键关系访问层</li>
+ *   <li>DBConnectionPoolFactory - 数据库连接池工厂</li>
+ *   <li>AccessorFactory - 数据库访问器工厂</li>
+ *   <li>DatasourceTypeHandlerRegistry - 数据源类型处理器注册表</li>
+ * </ul>
+ * </p>
+ *
+ * <p>TODO: 检查 Mapper 的返回值以验证操作是否成功执行（或对 Mapper 进行 AOP 增强）</p>
+ *
+ * @author DataAgent Team
+ */
+// TODO: 检查Mapper的返回值，判断是否执行成功（或者对Mapper进行AOP）
 @Slf4j
 @Service
 @AllArgsConstructor
 public class DatasourceServiceImpl implements DatasourceService {
 
+	// 数据源 Mapper，用于数据库 CRUD 操作
 	private final DatasourceMapper datasourceMapper;
 
+	// AgentDatasource Mapper，用于智能体-数据源关联关系操作
 	private final AgentDatasourceMapper agentDatasourceMapper;
 
+	// 逻辑外键关系 Mapper
 	private final LogicalRelationMapper logicalRelationMapper;
 
+	// 数据库连接池工厂，用于获取对应类型的数据库连接池
 	private final DBConnectionPoolFactory poolFactory;
 
+	// 数据库访问器工厂，用于获取对应的数据库操作实现
 	private final AccessorFactory accessorFactory;
 
+	// 数据源类型处理器注册表，用于获取不同类型的处理器
 	private final DatasourceTypeHandlerRegistry datasourceTypeHandlerRegistry;
 
+	/**
+	 * 获取所有数据源列表
+	 *
+	 * @return 所有数据源的列表
+	 */
 	@Override
 	public List<Datasource> getAllDatasource() {
 		return datasourceMapper.selectAll();
 	}
 
+	/**
+	 * 按状态获取数据源列表
+	 *
+	 * @param status 数据源状态，如 "active"、"inactive"
+	 * @return 符合条件的数据源列表
+	 */
 	@Override
 	public List<Datasource> getDatasourceByStatus(String status) {
 		return datasourceMapper.selectByStatus(status);
 	}
 
+	/**
+	 * 按类型获取数据源列表
+	 *
+	 * @param type 数据源类型，如 "mysql"、"postgresql"、"hive" 等
+	 * @return 符合条件的数据源列表
+	 */
 	@Override
 	public List<Datasource> getDatasourceByType(String type) {
 		return datasourceMapper.selectByType(type);
 	}
 
+	/**
+	 * 根据ID获取数据源详情
+	 *
+	 * @param id 数据源ID
+	 * @return 数据源实体，未找到时返回 null
+	 */
 	@Override
 	public Datasource getDatasourceById(Integer id) {
 		return datasourceMapper.selectById(id);
 	}
 
+	/**
+	 * 创建新数据源
+	 *
+	 * <p>操作流程：
+	 * <ol>
+	 *   <li>通过数据源类型处理器生成连接 URL（如有需要）</li>
+	 *   <li>设置默认状态（status="active", testStatus="unknown"）</li>
+	 *   <li>设置默认用户名和密码（空字符串）</li>
+	 *   <li>插入数据库</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param datasource 数据源实体对象
+	 * @return 创建后的数据源实体
+	 */
 	@Override
 	public Datasource createDatasource(Datasource datasource) {
-		// Generate connection URL
+		// 通过类型处理器生成连接 URL
 		DatasourceTypeHandler handler = datasourceTypeHandlerRegistry.getRequired(datasource.getType());
 		String connectionUrl = handler.resolveConnectionUrl(datasource);
 		if (StringUtils.isNotBlank(connectionUrl)) {
 			datasource.setConnectionUrl(connectionUrl);
 		}
 
-		// Set default values
+		// 设置默认状态值
 		if (datasource.getStatus() == null) {
 			datasource.setStatus("active");
 		}
@@ -101,55 +174,94 @@ public class DatasourceServiceImpl implements DatasourceService {
 			datasource.setTestStatus("unknown");
 		}
 
+		// 设置默认凭据值
 		if (datasource.getPassword() == null) {
 			datasource.setPassword("");
 		}
-
 		if (datasource.getUsername() == null) {
 			datasource.setUsername("");
 		}
 
+		// 插入数据库记录
 		datasourceMapper.insert(datasource);
 		return datasource;
 	}
 
+	/**
+	 * 更新数据源信息
+	 *
+	 * <p>操作流程：
+	 * <ol>
+	 *   <li>重新生成连接 URL</li>
+	 *   <li>设置默认用户名和密码（如果为空）</li>
+	 *   <li>更新数据库记录</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param id         数据源ID
+	 * @param datasource 更新后的数据源实体
+	 * @return 更新后的数据源实体
+	 */
 	@Override
 	public Datasource updateDatasource(Integer id, Datasource datasource) {
-		// Regenerate connection URL
+		// 重新生成连接 URL
 		DatasourceTypeHandler handler = datasourceTypeHandlerRegistry.getRequired(datasource.getType());
 		String connectionUrl = handler.resolveConnectionUrl(datasource);
 		if (StringUtils.isNotBlank(connectionUrl)) {
 			datasource.setConnectionUrl(connectionUrl);
 		}
+		// 设置 ID 以确保更新正确的记录
 		datasource.setId(id);
 
+		// 设置默认凭据值
 		if (datasource.getPassword() == null) {
 			datasource.setPassword("");
 		}
-
 		if (datasource.getUsername() == null) {
 			datasource.setUsername("");
 		}
 
+		// 更新数据库记录
 		datasourceMapper.updateById(datasource);
 		return datasource;
 	}
 
+	/**
+	 * 删除数据源
+	 *
+	 * <p>采用先删除关联关系再删除数据源的事务性操作，确保数据一致性。</p>
+	 *
+	 * @param id 数据源ID
+	 */
 	@Override
 	@Transactional
 	public void deleteDatasource(Integer id) {
-		// First, delete the associations
+		// 首先删除该数据源与所有智能体的关联关系
 		agentDatasourceMapper.deleteAllByDatasourceId(id);
 
-		// Then, delete the data source
+		// 然后删除数据源本身
 		datasourceMapper.deleteById(id);
 	}
 
+	/**
+	 * 更新数据源的测试状态
+	 *
+	 * @param id         数据源ID
+	 * @param testStatus 测试状态，如 "success"、"failed" 等
+	 */
 	@Override
 	public void updateTestStatus(Integer id, String testStatus) {
 		datasourceMapper.updateTestStatusById(id, testStatus);
 	}
 
+	/**
+	 * 测试数据源连接
+	 *
+	 * <p>通过 ping 方式测试数据源连接是否可用，并自动更新测试状态字段。</p>
+	 *
+	 * @param id 数据源ID
+	 * @return 连接测试是否成功
+	 */
 	@Override
 	public boolean testConnection(Integer id) {
 		Datasource datasource = getDatasourceById(id);
@@ -157,15 +269,15 @@ public class DatasourceServiceImpl implements DatasourceService {
 			return false;
 		}
 		try {
-			// ping测试
+			// 执行真实连接测试（ping）
 			boolean connectionSuccess = realConnectionTest(datasource);
 			log.info(datasource.getName() + " test connection result: " + connectionSuccess);
-			// Update test status
+			// 根据测试结果更新状态
 			updateTestStatus(id, connectionSuccess ? "success" : "failed");
-
 			return connectionSuccess;
 		}
 		catch (Exception e) {
+			// 测试失败时更新状态并记录日志
 			updateTestStatus(id, "failed");
 			log.error("Error testing connection for datasource ID " + id + ": " + e.getMessage(), e);
 			return false;
@@ -173,12 +285,18 @@ public class DatasourceServiceImpl implements DatasourceService {
 	}
 
 	/**
-	 * Actual connection test method
+	 * 执行实际的数据库连接测试
+	 *
+	 * <p>内部方法，将数据源配置转换为 DbConfig 并通过连接池进行 ping 测试。</p>
+	 *
+	 * @param datasource 数据源实体
+	 * @return 连接是否成功
 	 */
 	private boolean realConnectionTest(Datasource datasource) {
-		// Convert Datasource to DbConfig
+		// 将 Datasource 转换为 DbConfigBO 配置对象
 		DbConfigBO config = new DbConfigBO();
 		DatasourceTypeHandler handler = datasourceTypeHandlerRegistry.getRequired(datasource.getType());
+		// 获取并规范化连接 URL（用于测试）
 		String originalUrl = handler.resolveConnectionUrl(datasource);
 
 		if (StringUtils.isNotBlank(originalUrl)) {
@@ -188,23 +306,28 @@ public class DatasourceServiceImpl implements DatasourceService {
 		config.setUsername(datasource.getUsername());
 		config.setPassword(datasource.getPassword());
 
+		// 获取对应类型的数据库连接池
 		DBConnectionPool pool = poolFactory.getPoolByType(datasource.getType());
 		if (pool == null) {
 			return false;
 		}
 
+		// 通过连接池执行 ping 测试
 		ErrorCodeEnum result = pool.ping(config);
 		return result == ErrorCodeEnum.SUCCESS;
-
 	}
 
+	/**
+	 * 获取数据源关联的智能体列表（已废弃）
+	 *
+	 * @deprecated 请使用 {@link AgentDatasourceService#getAgentDatasource(Long)} 方法替代
+	 */
 	@Override
 	@Deprecated
 	public List<AgentDatasource> getAgentDatasource(Long agentId) {
 		List<AgentDatasource> adentDatasources = agentDatasourceMapper.selectByAgentIdWithDatasource(agentId);
 
-		// Manually fill in the data source information (since MyBatis Plus does not
-		// directly support complex join query result mapping)
+		// 手动填充数据源信息（由于 MyBatis Plus 不直接支持复杂 join 查询结果映射）
 		for (AgentDatasource agentDatasource : adentDatasources) {
 			if (agentDatasource.getDatasourceId() != null) {
 				Datasource datasource = datasourceMapper.selectById(agentDatasource.getDatasourceId());
@@ -215,32 +338,49 @@ public class DatasourceServiceImpl implements DatasourceService {
 		return adentDatasources;
 	}
 
+	/**
+	 * 获取指定数据源下的所有表名
+	 *
+	 * <p>操作流程：
+	 * <ol>
+	 *   <li>获取数据源信息</li>
+	 *   <li>构建数据库配置</li>
+	 *   <li>提取 schema 名称</li>
+	 *   <li>通过数据库访问器查询表列表</li>
+	 *   <li>提取并排序表名</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param datasourceId 数据源ID
+	 * @return 数据源下的所有表名列表
+	 * @throws Exception 查询表列表失败时抛出
+	 */
 	@Override
 	public List<String> getDatasourceTables(Integer datasourceId) throws Exception {
 		log.info("Getting tables for datasource: {}", datasourceId);
 
-		// Get data source information
+		// 获取数据源信息
 		Datasource datasource = this.getDatasourceById(datasourceId);
 		if (datasource == null) {
 			throw new RuntimeException("Datasource not found with id: " + datasourceId);
 		}
 
-		// Create database configuration
+		// 创建数据库配置
 		DbConfigBO dbConfig = getDbConfig(datasource);
 
-		// Create query parameters
+		// 创建查询参数
 		DbQueryParameter queryParam = DbQueryParameter.from(dbConfig);
 
-		// 提取schema名称
+		// 提取 schema 名称
 		DatasourceTypeHandler handler = datasourceTypeHandlerRegistry.getRequired(datasource.getType());
 		String schemaName = handler.extractSchemaName(datasource);
 		queryParam.setSchema(schemaName);
 
-		// Query table list
+		// 查询表列表
 		Accessor dbAccessor = accessorFactory.getAccessorByDbConfig(dbConfig);
 		List<TableInfoBO> tableInfoList = dbAccessor.showTables(dbConfig, queryParam);
 
-		// Extract table names
+		// 提取表名称并排序
 		List<String> tableNames = tableInfoList.stream()
 			.map(TableInfoBO::getName)
 			.filter(name -> name != null && !name.trim().isEmpty())
@@ -251,12 +391,38 @@ public class DatasourceServiceImpl implements DatasourceService {
 		return tableNames;
 	}
 
+	/**
+	 * 获取数据源的数据库配置
+	 *
+	 * <p>通过数据源类型处理器将数据源实体转换为数据库配置对象。</p>
+	 *
+	 * @param datasource 数据源实体
+	 * @return 数据库配置对象（DbConfigBO）
+	 */
 	@Override
 	public DbConfigBO getDbConfig(Datasource datasource) {
 		DatasourceTypeHandler handler = datasourceTypeHandlerRegistry.getRequired(datasource.getType());
 		return handler.toDbConfig(datasource);
 	}
 
+	/**
+	 * 获取数据源表的字段列表
+	 *
+	 * <p>操作流程：
+	 * <ol>
+	 *   <li>获取数据源信息</li>
+	 *   <li>构建数据库配置</li>
+	 *   <li>提取 schema 名称</li>
+	 *   <li>通过数据库访问器查询字段列表</li>
+	 *   <li>提取并排序字段名</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param datasourceId 数据源ID
+	 * @param tableName    要查询的表名
+	 * @return 指定表的字段名列表
+	 * @throws Exception 查询字段列表失败时抛出
+	 */
 	@Override
 	public List<String> getTableColumns(Integer datasourceId, String tableName) throws Exception {
 		log.info("Getting columns for table: {} in datasource: {}", tableName, datasourceId);
@@ -273,7 +439,7 @@ public class DatasourceServiceImpl implements DatasourceService {
 		// 创建查询参数
 		DbQueryParameter queryParam = DbQueryParameter.from(dbConfig);
 
-		// 提取schema名称
+		// 提取 schema 名称
 		DatasourceTypeHandler handler = datasourceTypeHandlerRegistry.getRequired(datasource.getType());
 		String schemaName = handler.extractSchemaName(datasource);
 		queryParam.setSchema(schemaName);
@@ -281,7 +447,9 @@ public class DatasourceServiceImpl implements DatasourceService {
 
 		// 查询字段列表
 		Accessor dbAccessor = accessorFactory.getAccessorByDbConfig(dbConfig);
-		List<ColumnInfoBO> columnInfoList = dbAccessor.showColumns(dbConfig, queryParam); // 提取字段名称
+		List<ColumnInfoBO> columnInfoList = dbAccessor.showColumns(dbConfig, queryParam);
+
+		// 提取字段名称并排序
 		List<String> columnNames = columnInfoList.stream()
 			.map(ColumnInfoBO::getName)
 			.filter(name -> name != null && !name.trim().isEmpty())
@@ -292,17 +460,38 @@ public class DatasourceServiceImpl implements DatasourceService {
 		return columnNames;
 	}
 
+	/**
+	 * 获取数据源的逻辑外键列表
+	 *
+	 * @param datasourceId 数据源ID
+	 * @return 逻辑外键关系列表
+	 */
 	@Override
 	public List<LogicalRelation> getLogicalRelations(Integer datasourceId) {
 		log.info("Getting logical relations for datasource: {}", datasourceId);
 		return logicalRelationMapper.selectByDatasourceId(datasourceId);
 	}
 
+	/**
+	 * 添加逻辑外键关系
+	 *
+	 * <p>操作流程：
+	 * <ol>
+	 *   <li>设置外键对应的数据源ID</li>
+	 *   <li>检查是否存在相同的外键关系（防止重复添加）</li>
+	 *   <li>插入新的外键记录</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param datasourceId     数据源ID
+	 * @param logicalRelation  逻辑外键关系实体
+	 * @return 添加后的逻辑外键关系实体
+	 */
 	@Override
 	public LogicalRelation addLogicalRelation(Integer datasourceId, LogicalRelation logicalRelation) {
 		log.info("Adding logical relation for datasource: {}", datasourceId);
 
-		// 设置数据源ID
+		// 设置数据源 ID 到外键实体
 		logicalRelation.setDatasourceId(datasourceId);
 
 		// 检查是否已存在相同的外键关系
@@ -314,13 +503,29 @@ public class DatasourceServiceImpl implements DatasourceService {
 			throw new RuntimeException("该逻辑外键关系已存在");
 		}
 
-		// 插入外键
+		// 插入新外键记录
 		logicalRelationMapper.insert(logicalRelation);
 		log.info("Logical relation added successfully with id: {}", logicalRelation.getId());
 
 		return logicalRelation;
 	}
 
+	/**
+	 * 更新逻辑外键关系
+	 *
+	 * <p>操作流程：
+	 * <ol>
+	 *   <li>验证外键记录是否存在且属于指定数据源</li>
+	 *   <li>设置更新后的外键 ID 和数据源 ID</li>
+	 *   <li>执行更新操作</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param datasourceId       数据源ID
+	 * @param logicalRelationId  要更新的逻辑外键ID
+	 * @param logicalRelation    更新后的逻辑外键关系实体
+	 * @return 更新后的逻辑外键关系实体
+	 */
 	@Override
 	public LogicalRelation updateLogicalRelation(Integer datasourceId, Integer logicalRelationId,
 			LogicalRelation logicalRelation) {
@@ -336,11 +541,11 @@ public class DatasourceServiceImpl implements DatasourceService {
 			throw new RuntimeException("逻辑外键不属于指定的数据源");
 		}
 
-		// 设置ID和数据源ID
+		// 设置更新后的 ID 和数据源 ID
 		logicalRelation.setId(logicalRelationId);
 		logicalRelation.setDatasourceId(datasourceId);
 
-		// 更新外键
+		// 执行更新
 		int updated = logicalRelationMapper.updateById(logicalRelation);
 		if (updated == 0) {
 			throw new RuntimeException("更新逻辑外键失败");
@@ -352,6 +557,19 @@ public class DatasourceServiceImpl implements DatasourceService {
 		return logicalRelationMapper.selectById(logicalRelationId);
 	}
 
+	/**
+	 * 删除逻辑外键关系
+	 *
+	 * <p>操作流程：
+	 * <ol>
+	 *   <li>验证外键记录是否存在且属于指定数据源</li>
+	 *   <li>执行删除操作</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param datasourceId       数据源ID
+	 * @param logicalRelationId  要删除的逻辑外键ID
+	 */
 	@Override
 	public void deleteLogicalRelation(Integer datasourceId, Integer logicalRelationId) {
 		log.info("Deleting logical relation: {} for datasource: {}", logicalRelationId, datasourceId);
@@ -366,7 +584,7 @@ public class DatasourceServiceImpl implements DatasourceService {
 			throw new RuntimeException("逻辑外键不属于指定的数据源");
 		}
 
-		// 删除外键（逻辑删除）
+		// 删除外键记录
 		int deleted = logicalRelationMapper.deleteById(logicalRelationId);
 		if (deleted == 0) {
 			throw new RuntimeException("删除逻辑外键失败");
@@ -375,6 +593,21 @@ public class DatasourceServiceImpl implements DatasourceService {
 		log.info("Logical relation deleted successfully: {}", logicalRelationId);
 	}
 
+	/**
+	 * 批量保存数据源的逻辑外键关系
+	 *
+	 * <p>采用全量替换策略：
+	 * <ol>
+	 *   <li>删除数据源现有的所有外键关系</li>
+	 *   <li>对传入的外键列表进行去重处理</li>
+	 *   <li>根据 ID 判断执行更新或插入操作</li>
+	 * </ol>
+	 * </p>
+	 *
+	 * @param datasourceId       数据源ID
+	 * @param logicalRelations   新的逻辑外键关系列表（将替换原有全部记录）
+	 * @return 保存后的逻辑外键关系列表
+	 */
 	@Override
 	@Transactional
 	public List<LogicalRelation> saveLogicalRelations(Integer datasourceId, List<LogicalRelation> logicalRelations) {
@@ -385,13 +618,13 @@ public class DatasourceServiceImpl implements DatasourceService {
 		Map<Integer, LogicalRelation> existingMap = existingRelations.stream()
 			.collect(Collectors.toMap(LogicalRelation::getId, relation -> relation));
 
-		// 收集传入列表中已存在的ID
+		// 收集传入列表中已存在的 ID
 		Set<Integer> incomingIds = logicalRelations.stream()
 			.map(LogicalRelation::getId)
 			.filter(Objects::nonNull)
 			.collect(Collectors.toSet());
 
-		// 删除那些不在传入列表中的外键
+		// 删除不在传入列表中的旧外键记录
 		int deletedCount = 0;
 		for (LogicalRelation existing : existingRelations) {
 			if (!incomingIds.contains(existing.getId())) {
@@ -403,11 +636,12 @@ public class DatasourceServiceImpl implements DatasourceService {
 		}
 		log.info("Deleted {} logical relations for datasource: {}", deletedCount, datasourceId);
 
-		// 去重检查
+		// 去重检查：避免传入列表中存在重复的外键关系
 		List<LogicalRelation> uniqueRelations = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 
 		for (LogicalRelation logicalRelation : logicalRelations) {
+			// 用 sourceTable|sourceColumn|targetTable|targetColumn 作为唯一键
 			String key = logicalRelation.getSourceTableName() + "|" + logicalRelation.getSourceColumnName() + "|"
 					+ logicalRelation.getTargetTableName() + "|" + logicalRelation.getTargetColumnName();
 
@@ -433,14 +667,14 @@ public class DatasourceServiceImpl implements DatasourceService {
 			logicalRelation.setDatasourceId(datasourceId);
 
 			if (logicalRelation.getId() != null && existingMap.containsKey(logicalRelation.getId())) {
-				// 更新现有记录
+				// 记录已存在，执行更新
 				logicalRelationMapper.updateById(logicalRelation);
 				updatedCount++;
 				log.debug("Updated logical relation: {} -> {}", logicalRelation.getSourceTableName(),
 						logicalRelation.getTargetTableName());
 			}
 			else {
-				// 插入新记录
+				// 新记录，执行插入
 				logicalRelation.setId(null);
 				logicalRelationMapper.insert(logicalRelation);
 				insertedCount++;
@@ -452,6 +686,7 @@ public class DatasourceServiceImpl implements DatasourceService {
 		log.info("Saved logical relations for datasource {}: {} inserted, {} updated, {} deleted", datasourceId,
 				insertedCount, updatedCount, deletedCount);
 
+		// 返回最新的外键关系列表
 		return logicalRelationMapper.selectByDatasourceId(datasourceId);
 	}
 

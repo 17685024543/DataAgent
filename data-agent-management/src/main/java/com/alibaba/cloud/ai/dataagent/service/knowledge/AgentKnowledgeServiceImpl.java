@@ -38,24 +38,58 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 智能体知识管理服务实现类（Agent Knowledge Service Implementation）。
+ * <p>
+ * 实现了 {@link AgentKnowledgeService} 接口，提供了知识创建、更新、删除、
+ * 分页查询、召回状态管理和嵌入重试等完整功能。
+ * <p>
+ * 核心工作流程：
+ * <ol>
+ *   <li>创建知识：文件存储 → 数据库插入 → 发布嵌入事件</li>
+ *   <li>删除知识：软删除标记 → 发布删除事件 → 异步清理文件和向量数据</li>
+ *   <li>嵌入重试：状态重置 → 重新发布嵌入事件</li>
+ * </ol>
+ * <p>
+ * 在项目中的位置：位于 service/knowledge 层，是知识管理的核心实现。
+ *
+ * @author vlsmb
+ */
 @Slf4j
 @Service
 @AllArgsConstructor
 public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 
+	/**
+	 * 知识文件在对象存储中的根路径前缀。
+	 */
 	private static final String AGENT_KNOWLEDGE_FILE_PATH = "agent-knowledge";
 
+	/**
+	 * 知识数据访问映射器，用于操作 agent_knowledge 表。
+	 */
 	private final AgentKnowledgeMapper agentKnowledgeMapper;
 
+	/**
+	 * 文件存储服务，用于保存和管理知识相关的文件资源。
+	 */
 	private final FileStorageService fileStorageService;
 
+	/**
+	 * 知识实体与视图对象之间的转换器。
+	 */
 	private final AgentKnowledgeConverter agentKnowledgeConverter;
 
+	/**
+	 * Spring 应用事件发布器，用于发布知识创建、删除、嵌入等事件。
+	 */
 	private final ApplicationEventPublisher eventPublisher;
 
 	@Override
 	public AgentKnowledgeVO getKnowledgeById(Integer id) {
+		// 根据主键查询知识记录
 		AgentKnowledge agentKnowledge = agentKnowledgeMapper.selectById(id);
+		// 转换为视图对象返回
 		return agentKnowledge == null ? null : agentKnowledgeConverter.toVo(agentKnowledge);
 	}
 
@@ -63,11 +97,13 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 	@Transactional
 	public AgentKnowledgeVO createKnowledge(CreateKnowledgeDTO createKnowledgeDto) {
 		String storagePath = null;
+		// 创建前参数校验
 		checkCreateKnowledgeDto(createKnowledgeDto);
 
+		// DOCUMENT 类型的知识需要先将文件保存到磁盘
 		if (createKnowledgeDto.getType().equals(KnowledgeType.DOCUMENT.getCode())) {
-			// 将文件保存到磁盘
 			try {
+				// 上传文件到文件存储服务
 				storagePath = fileStorageService.storeFile(createKnowledgeDto.getFile(), AGENT_KNOWLEDGE_FILE_PATH);
 			}
 			catch (Exception e) {
@@ -77,14 +113,17 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 			}
 		}
 
+		// DTO 转换为实体对象
 		AgentKnowledge knowledge = agentKnowledgeConverter.toEntityForCreate(createKnowledgeDto, storagePath);
 
+		// 写入数据库
 		if (agentKnowledgeMapper.insert(knowledge) <= 0) {
 			log.error("Failed to create knowledge, agentId:{} title:{} type:{} ", knowledge.getAgentId(),
 					knowledge.getTitle(), knowledge.getType());
 			throw new RuntimeException("Failed to create knowledge in database.");
 		}
 
+		// 发布嵌入事件，触发后续的向量化流程
 		eventPublisher
 			.publishEvent(new AgentKnowledgeEmbeddingEvent(this, knowledge.getId(), knowledge.getSplitterType()));
 		log.info("Knowledge created and event published. Id: {}, splitterType: {}", knowledge.getId(),
@@ -93,6 +132,18 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 		return agentKnowledgeConverter.toVo(knowledge);
 	}
 
+	/**
+	 * 创建知识前的参数校验。
+	 * <p>
+	 * 校验规则：
+	 * <ul>
+	 *   <li>DOCUMENT 类型必须上传文件</li>
+	 *   <li>QA/FAQ 类型必须填写问题和内容</li>
+	 * </ul>
+	 *
+	 * @param createKnowledgeDto 知识创建请求参数
+	 * @throws RuntimeException 如果参数校验失败
+	 */
 	private static void checkCreateKnowledgeDto(CreateKnowledgeDTO createKnowledgeDto) {
 		if (createKnowledgeDto.getType().equals(KnowledgeType.DOCUMENT.getCode())
 				&& createKnowledgeDto.getFile() == null) {
@@ -114,21 +165,22 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 	@Override
 	@Transactional
 	public AgentKnowledgeVO updateKnowledge(Integer id, UpdateKnowledgeDTO updateKnowledgeDto) {
-		// 基础校验：根据 id 查询数据库
+		// 基础校验：根据 id 查询数据库记录
 		AgentKnowledge existingKnowledge = agentKnowledgeMapper.selectById(id);
 		if (existingKnowledge == null) {
 			log.warn("Knowledge not found with id: {}", id);
 			throw new RuntimeException("Knowledge not found.");
 		}
 
+		// 仅更新传入的非空字段（标题）
 		if (StringUtils.hasText(updateKnowledgeDto.getTitle()))
 			existingKnowledge.setTitle(updateKnowledgeDto.getTitle());
 
-		// content
+		// 仅更新传入的非空字段（内容）
 		if (StringUtils.hasText(updateKnowledgeDto.getContent()))
 			existingKnowledge.setContent(updateKnowledgeDto.getContent());
 
-		// 更新数据库
+		// 持久化更新到数据库
 		int updateResult = agentKnowledgeMapper.update(existingKnowledge);
 		if (updateResult <= 0) {
 			log.error("Failed to update knowledge with id: {}", existingKnowledge.getId());
@@ -143,16 +195,19 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 		// 先获取知识信息，用于后续删除文件和向量数据
 		AgentKnowledge knowledge = agentKnowledgeMapper.selectById(id);
 		if (knowledge == null) {
+			// 记录不存在时视为已删除，返回成功
 			log.warn("Knowledge not found with id: {}, treating as already deleted", id);
 			return true;
 		}
 
-		// 同步执行软删除
+		// 执行软删除：标记删除状态，重置资源清理标志
 		knowledge.setIsDeleted(1);
 		knowledge.setIsResourceCleaned(0);
 		knowledge.setUpdatedTime(LocalDateTime.now());
 
+		// 更新数据库并发布删除事件
 		if (agentKnowledgeMapper.update(knowledge) > 0) {
+			// 发布删除事件，触发异步的文件清理和向量数据删除
 			eventPublisher.publishEvent(new AgentKnowledgeDeletionEvent(this, id));
 			return true;
 		}
@@ -161,13 +216,18 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 
 	@Override
 	public PageResult<AgentKnowledgeVO> queryByConditionsWithPage(AgentKnowledgeQueryDTO queryDTO) {
-
+		// 计算分页偏移量
 		int offset = (queryDTO.getPageNum() - 1) * queryDTO.getPageSize();
 
+		// 查询总记录数
 		Long total = agentKnowledgeMapper.countByConditions(queryDTO);
 
+		// 分页查询数据列表
 		List<AgentKnowledge> dataList = agentKnowledgeMapper.selectByConditionsWithPage(queryDTO, offset);
+		// 转换为视图对象列表
 		List<AgentKnowledgeVO> dataListVO = dataList.stream().map(agentKnowledgeConverter::toVo).toList();
+
+		// 组装分页结果
 		PageResult<AgentKnowledgeVO> pageResult = new PageResult<>();
 		pageResult.setData(dataListVO);
 		pageResult.setTotal(total);
@@ -180,16 +240,16 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 
 	@Override
 	public AgentKnowledgeVO updateKnowledgeRecallStatus(Integer id, Boolean recalled) {
-		// 查询知识
+		// 查询知识记录
 		AgentKnowledge knowledge = agentKnowledgeMapper.selectById(id);
 		if (knowledge == null) {
 			throw new RuntimeException("Knowledge not found.");
 		}
 
-		// 更新召回状态
+		// 更新召回状态：控制该知识是否参与 RAG 检索
 		knowledge.setIsRecall(recalled ? 1 : 0);
 
-		// 更新数据库
+		// 持久化到数据库
 		boolean res = agentKnowledgeMapper.update(knowledge) > 0;
 		if (!res) {
 			log.error("Failed to update knowledge with id: {}", knowledge.getId());
@@ -201,21 +261,25 @@ public class AgentKnowledgeServiceImpl implements AgentKnowledgeService {
 	@Override
 	@Transactional
 	public void retryEmbedding(Integer id) {
+		// 查询知识记录
 		AgentKnowledge knowledge = agentKnowledgeMapper.selectById(id);
+		// 如果当前正在处理中，不允许重试
 		if (knowledge.getEmbeddingStatus().equals(EmbeddingStatus.PROCESSING)) {
 			throw new RuntimeException("BusinessKnowledge is processing, please wait.");
 		}
 
-		// 非召回的不处理
+		// 非召回状态的知识不处理
 		if (knowledge.getIsRecall() == null || knowledge.getIsRecall() == 0) {
 			throw new RuntimeException("BusinessKnowledge is not recalled, please recall it first.");
 		}
 
-		// 重置状态
+		// 重置嵌入状态为 PENDING，清空错误信息
 		// 立刻给用户反馈"已变成处理中"
 		knowledge.setEmbeddingStatus(EmbeddingStatus.PENDING);
 		knowledge.setErrorMsg("");
 		agentKnowledgeMapper.update(knowledge);
+
+		// 重新发布嵌入事件以触发向量化处理
 		eventPublisher
 			.publishEvent(new AgentKnowledgeEmbeddingEvent(this, knowledge.getId(), knowledge.getSplitterType()));
 		log.info("Retry embedding for knowledgeId: {}, splitterType: {}", id, knowledge.getSplitterType());

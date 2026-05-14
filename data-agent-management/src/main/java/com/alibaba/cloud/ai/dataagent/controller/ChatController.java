@@ -38,7 +38,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Chat Controller
+ * 聊天会话控制器
+ *
+ * <p>管理聊天会话（Chat Session）和消息（Chat Message）的相关操作，包括创建/查询会话、
+ * 发送消息、会话置顶/重命名/删除，以及 HTML 报告下载等功能。</p>
+ *
+ * <p>请求路径前缀: {@code /api}</p>
+ *
+ * <p>输入格式: JSON 请求体或路径参数</p>
+ * <p>输出格式: ResponseEntity 封装的 JSON 或二进制数据</p>
+ *
+ * @see com.alibaba.cloud.ai.dataagent.service.chat.ChatSessionService
+ * @see com.alibaba.cloud.ai.dataagent.service.chat.ChatMessageService
  */
 @Slf4j
 @RestController
@@ -47,16 +58,23 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ChatController {
 
+	/** 聊天会话服务类，用于管理会话的创建和查询 */
 	private final ChatSessionService chatSessionService;
 
+	/** 聊天消息服务类，用于管理消息的存储和查询 */
 	private final ChatMessageService chatMessageService;
 
+	/** 会话标题服务类，用于自动生成会话标题 */
 	private final SessionTitleService sessionTitleService;
 
+	/** 报告模板工具类，用于生成 HTML 报告 */
 	private final ReportTemplateUtil reportTemplateUtil;
 
 	/**
-	 * Get session list for an agent
+	 * 获取指定 Agent 的会话列表
+	 *
+	 * @param id Agent 主键 ID
+	 * @return 会话列表 ResponseEntity
 	 */
 	@GetMapping("/agent/{id}/sessions")
 	public ResponseEntity<List<ChatSession>> getAgentSessions(@PathVariable(value = "id") Integer id) {
@@ -65,7 +83,11 @@ public class ChatController {
 	}
 
 	/**
-	 * Create a new session
+	 * 为指定 Agent 创建新的会话
+	 *
+	 * @param id      Agent 主键 ID
+	 * @param request 可选请求体，包含 "title" 和 "userId" 字段
+	 * @return 新创建的会话对象 ResponseEntity
 	 */
 	@PostMapping("/agent/{id}/sessions")
 	public ResponseEntity<ChatSession> createSession(@PathVariable(value = "id") Integer id,
@@ -78,7 +100,12 @@ public class ChatController {
 	}
 
 	/**
-	 * Clear all sessions for an agent
+	 * 清空指定 Agent 的所有会话
+	 *
+	 * <p>此操作将删除该 Agent 下的所有聊天记录。</p>
+	 *
+	 * @param id Agent 主键 ID
+	 * @return 操作结果 ResponseEntity
 	 */
 	@DeleteMapping("/agent/{id}/sessions")
 	public ResponseEntity<ApiResponse> clearAgentSessions(@PathVariable(value = "id") Integer id) {
@@ -87,7 +114,10 @@ public class ChatController {
 	}
 
 	/**
-	 * Get message list for a session
+	 * 获取指定会话的消息列表
+	 *
+	 * @param sessionId 会话 ID
+	 * @return 消息列表 ResponseEntity
 	 */
 	@GetMapping("/sessions/{sessionId}/messages")
 	public ResponseEntity<List<ChatMessage>> getSessionMessages(@PathVariable(value = "sessionId") String sessionId) {
@@ -96,7 +126,13 @@ public class ChatController {
 	}
 
 	/**
-	 * Save message to session
+	 * 保存消息到指定会话
+	 *
+	 * <p>同时会更新会话最后活动时间，如果需要则触发会话标题的自动生成。</p>
+	 *
+	 * @param sessionId 会话 ID
+	 * @param request   消息内容 DTO
+	 * @return 保存后的消息对象 ResponseEntity
 	 */
 	@PostMapping("/sessions/{sessionId}/messages")
 	public ResponseEntity<ChatMessage> saveMessage(@PathVariable(value = "sessionId") String sessionId,
@@ -105,6 +141,7 @@ public class ChatController {
 			if (request == null) {
 				return ResponseEntity.badRequest().build();
 			}
+			// 构建消息实体
 			ChatMessage message = ChatMessage.builder()
 				.sessionId(sessionId)
 				.role(request.getRole())
@@ -113,11 +150,13 @@ public class ChatController {
 				.metadata(request.getMetadata())
 				.build();
 
+			// 保存消息
 			ChatMessage savedMessage = chatMessageService.saveMessage(message);
 
-			// Update session activity time
+			// 更新会话活动时间
 			chatSessionService.updateSessionTime(sessionId);
 
+			// 如果需要，则触发会话标题自动生成
 			if (request.isTitleNeeded()) {
 				sessionTitleService.scheduleTitleGeneration(sessionId, message.getContent());
 			}
@@ -132,6 +171,10 @@ public class ChatController {
 
 	/**
 	 * 置顶/取消置顶会话
+	 *
+	 * @param sessionId 会话 ID
+	 * @param isPinned  是否置顶
+	 * @return 操作结果 ResponseEntity
 	 */
 	@PutMapping("/sessions/{sessionId}/pin")
 	public ResponseEntity<ApiResponse> pinSession(@PathVariable(value = "sessionId") String sessionId,
@@ -148,7 +191,11 @@ public class ChatController {
 	}
 
 	/**
-	 * Rename session
+	 * 重命名会话
+	 *
+	 * @param sessionId 会话 ID
+	 * @param title     新的会话标题
+	 * @return 操作结果 ResponseEntity
 	 */
 	@PutMapping("/sessions/{sessionId}/rename")
 	public ResponseEntity<ApiResponse> renameSession(@PathVariable(value = "sessionId") String sessionId,
@@ -168,7 +215,10 @@ public class ChatController {
 	}
 
 	/**
-	 * Delete a single session
+	 * 删除指定会话
+	 *
+	 * @param sessionId 会话 ID
+	 * @return 操作结果 ResponseEntity
 	 */
 	@DeleteMapping("/sessions/{sessionId}")
 	public ResponseEntity<ApiResponse> deleteSession(@PathVariable(value = "sessionId") String sessionId) {
@@ -183,7 +233,13 @@ public class ChatController {
 	}
 
 	/**
-	 * Download HTML report
+	 * 下载 HTML 格式报告
+	 *
+	 * <p>将指定会话的分析内容拼接报告模板后，以 HTML 文件形式返回供浏览器下载。</p>
+	 *
+	 * @param sessionId 会话 ID
+	 * @param content   报告正文 HTML 内容
+	 * @return HTML 文件二进制数据 ResponseEntity
 	 */
 	@PostMapping("/sessions/{sessionId}/reports/html")
 	public ResponseEntity<byte[]> convertAndDownloadHtml(@PathVariable(value = "sessionId") String sessionId,
@@ -193,12 +249,18 @@ public class ChatController {
 				return ResponseEntity.badRequest().build();
 			}
 			log.debug("Download HTML report for session {}", sessionId);
+
+			// 拼接完整的 HTML 文档 = 头部模板 + 正文 + 尾部模板
 			StringBuilder htmlContent = new StringBuilder();
 			htmlContent.append(reportTemplateUtil.getHeader());
 			htmlContent.append(content);
 			htmlContent.append(reportTemplateUtil.getFooter());
+
+			// 生成带时间戳的文件名
 			String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
 			String filename = "report_" + timestamp + ".html";
+
+			// 设置响应头以下载文件
 			HttpHeaders headers = new HttpHeaders();
 			headers.setContentType(new MediaType("text", "html", StandardCharsets.UTF_8));
 			headers.setContentDispositionFormData("attachment", filename);
@@ -209,5 +271,4 @@ public class ChatController {
 			return ResponseEntity.internalServerError().build();
 		}
 	}
-
 }

@@ -20,11 +20,26 @@ import org.springframework.ai.document.Document;
 
 import java.util.List;
 
+/**
+ * 混合检索策略接口（Hybrid Retrieval Strategy）。
+ * <p>
+ * 定义了执行混合检索的标准方法，将向量检索与关键词检索结合，以提高检索的召回率和准确率。
+ * <p>
+ * 在项目中的位置：位于混合检索链路中，由 {@link AgentVectorStoreServiceImpl#search} 在启用混合检索时调用。
+ * 具体实现包括 {@link DefaultHybridRetrievalStrategy} 和 {@link ElasticsearchHybridRetrievalStrategy}。
+ *
+ * @author vlsmb
+ * @since 2025/10/30
+ */
 public interface HybridRetrievalStrategy {
 
 	/**
-	 * 查询某个agent下文档类型为vectorType的文档，通过query、关键词进行混合检索
-	 * @return 混合检索后的文档
+	 * 执行混合检索，查询指定 Agent 下特定向量类型的文档。
+	 * <p>
+	 * 该方法同时使用向量相似度和关键词匹配进行检索，并通过融合策略（FusionStrategy）将结果合并排序。
+	 *
+	 * @param request 混合搜索请求，包含查询文本、向量类型、TopK、过滤条件等参数
+	 * @return 混合检索后的文档列表
 	 */
 	List<Document> retrieve(HybridSearchRequest request);
 

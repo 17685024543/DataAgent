@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.dataagent.dto.prompt.QueryEnhanceOutputDTO;
@@ -40,14 +25,11 @@ import java.util.Map;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * Schema recall node that retrieves relevant database schema information based on
- * keywords and intent.
+ * Schema召回节点，负责根据用户查询召回相关的数据库表和列信息
  *
- * This node is responsible for: - Recalling relevant tables based on user input -
- * Retrieving column documents based on extracted keywords - Organizing schema information
- * for subsequent processing - Providing streaming feedback during recall process
- *
- * @author zhangshenghang
+ * 模块职责：根据查询增强结果检索相关数据库表，获取表的列信息
+ * 依赖关系：依赖SchemaService和AgentDatasourceMapper
+ * 实现思路：向量检索匹配表，查询表对应的列信息
  */
 @Slf4j
 @Component
@@ -60,60 +42,40 @@ public class SchemaRecallNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-
-		// get input information
 		QueryEnhanceOutputDTO queryEnhanceOutputDTO = StateUtil.getObjectValue(state, QUERY_ENHANCE_NODE_OUTPUT,
 				QueryEnhanceOutputDTO.class);
 		String input = queryEnhanceOutputDTO.getCanonicalQuery();
 		String agentId = StateUtil.getStringValue(state, AGENT_ID);
 
-		// 查询 Agent 的激活数据源
+		// 查询Agent关联的激活数据源
 		Integer datasourceId = agentDatasourceMapper.selectActiveDatasourceIdByAgentId(Long.valueOf(agentId));
 
+		// 无数据源时返回友好提示
 		if (datasourceId == null) {
 			log.warn("Agent {} has no active datasource", agentId);
-			// 返回空结果
-			String noDataSourceMessage = """
-					\n 该智能体没有激活的数据源
-
-					这可能是因为：
-					1. 数据源尚未配置或关联。
-					2. 所有数据源都已被禁用。
-					3. 请先配置并激活数据源。
-					流程已终止。
-					""";
+			String noDataSourceMessage = "\n该智能体没有激活的数据源\n\n可能原因：\n1. 数据源尚未配置或关联\n2. 所有数据源都已被禁用\n3. 请先配置并激活数据源\n流程已终止。\n";
 
 			Flux<ChatResponse> displayFlux = Flux.create(emitter -> {
 				emitter.next(ChatResponseUtil.createResponse(noDataSourceMessage));
 				emitter.complete();
 			});
 
-			Flux<GraphResponse<StreamingOutput>> generator = FluxUtil
-				.createStreamingGeneratorWithMessages(this.getClass(), state, currentState -> {
-					return Map.of(TABLE_DOCUMENTS_FOR_SCHEMA_OUTPUT, Collections.emptyList(),
-							COLUMN_DOCUMENTS__FOR_SCHEMA_OUTPUT, Collections.emptyList());
-				}, displayFlux);
+			Flux<GraphResponse<StreamingOutput>> generator = FluxUtil.createStreamingGeneratorWithMessages(this.getClass(),
+					state, currentState -> Map.of(TABLE_DOCUMENTS_FOR_SCHEMA_OUTPUT, Collections.emptyList(),
+							COLUMN_DOCUMENTS__FOR_SCHEMA_OUTPUT, Collections.emptyList()),
+					displayFlux);
 
 			return Map.of(SCHEMA_RECALL_NODE_OUTPUT, generator);
 		}
 
-		// Execute business logic first - recall schema information immediately
+		// 召回匹配的表和列信息
 		List<Document> tableDocuments = new ArrayList<>(
 				schemaService.getTableDocumentsByDatasource(datasourceId, input));
-		// extract table names
 		List<String> recalledTableNames = extractTableName(tableDocuments);
 		List<Document> columnDocuments = schemaService.getColumnDocumentsByTableName(datasourceId, recalledTableNames);
 
-		String failMessage = """
-				\n 未检索到相关数据表
-
-				这可能是因为：
-				1. 数据源尚未初始化。
-				2. 您的提问与当前数据库中的表结构无关。
-				3. 请尝试点击“初始化数据源”或换一个与业务相关的问题。
-				4. 如果你用A嵌入模型初始化数据源，却更换为B嵌入模型，请重新初始化数据源
-				流程已终止。
-				""";
+		// 未检索到表时的提示
+		String failMessage = "\n未检索到相关数据表\n\n可能原因：\n1. 数据源尚未初始化\n2. 提问与数据库表结构无关\n3. 请尝试初始化数据源或更换问题\n流程已终止。\n";
 
 		Flux<ChatResponse> displayFlux = Flux.create(emitter -> {
 			emitter.next(ChatResponseUtil.createResponse("开始初步召回Schema信息..."));
@@ -127,18 +89,15 @@ public class SchemaRecallNode implements NodeAction {
 		});
 
 		Flux<GraphResponse<StreamingOutput>> generator = FluxUtil.createStreamingGeneratorWithMessages(this.getClass(),
-				state, currentState -> {
-					return Map.of(TABLE_DOCUMENTS_FOR_SCHEMA_OUTPUT, tableDocuments,
-							COLUMN_DOCUMENTS__FOR_SCHEMA_OUTPUT, columnDocuments);
-				}, displayFlux);
+				state, currentState -> Map.of(TABLE_DOCUMENTS_FOR_SCHEMA_OUTPUT, tableDocuments,
+						COLUMN_DOCUMENTS__FOR_SCHEMA_OUTPUT, columnDocuments),
+				displayFlux);
 
-		// Return the processing result
 		return Map.of(SCHEMA_RECALL_NODE_OUTPUT, generator);
 	}
 
 	private static List<String> extractTableName(List<Document> tableDocuments) {
 		List<String> tableNames = new ArrayList<>();
-		// metadata中的name字段
 		for (Document document : tableDocuments) {
 			String name = (String) document.getMetadata().get("name");
 			if (name != null && !name.isEmpty()) {
@@ -147,7 +106,6 @@ public class SchemaRecallNode implements NodeAction {
 		}
 		log.info("At this SchemaRecallNode, Recall tables are: {}", tableNames);
 		return tableNames;
-
 	}
 
 }

@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.controller;
 
 import com.alibaba.cloud.ai.dataagent.entity.Agent;
@@ -36,7 +21,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Agent Management Controller */
+/**
+ * Agent管理控制器
+ *
+ * 模块职责：提供对Agent的CRUD操作以及API Key管理功能
+ * 依赖关系：依赖AgentService处理业务逻辑
+ * 实现思路：RESTful风格API设计，统一错误处理
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/agent")
@@ -46,7 +37,13 @@ public class AgentController {
 
 	private final AgentService agentService;
 
-	/** Get agent list */
+	/**
+	 * 获取Agent列表
+	 *
+	 * @param status 筛选状态，可选参数
+	 * @param keyword 搜索关键字，可选参数，优先级高于status
+	 * @return Agent对象列表
+	 */
 	@GetMapping("/list")
 	public List<Agent> list(@RequestParam(value = "status", required = false) String status,
 			@RequestParam(value = "keyword", required = false) String keyword) {
@@ -63,23 +60,38 @@ public class AgentController {
 		return result;
 	}
 
-	/** Get agent details by ID */
+	/**
+	 * 根据ID获取Agent详情
+	 *
+	 * @param id Agent主键ID
+	 * @return Agent对象
+	 */
 	@GetMapping("/{id}")
 	public Agent get(@PathVariable Long id) {
 		return checkAgentExists(id);
 	}
 
-	/** Create agent */
+	/**
+	 * 创建Agent
+	 *
+	 * @param agent Agent对象
+	 * @return 保存后的Agent对象
+	 */
 	@PostMapping
 	public Agent create(@RequestBody Agent agent) {
-		// Set default status
 		if (StringUtils.isBlank(agent.getStatus())) {
 			agent.setStatus("draft");
 		}
 		return agentService.save(agent);
 	}
 
-	/** Update agent */
+	/**
+	 * 更新Agent
+	 *
+	 * @param id Agent主键ID
+	 * @param agent 更新后的Agent对象
+	 * @return 保存后的Agent对象
+	 */
 	@PutMapping("/{id}")
 	public Agent update(@PathVariable Long id, @RequestBody Agent agent) {
 		checkAgentExists(id);
@@ -87,14 +99,23 @@ public class AgentController {
 		return agentService.save(agent);
 	}
 
-	/** Delete agent */
+	/**
+	 * 删除Agent
+	 *
+	 * @param id Agent主键ID
+	 */
 	@DeleteMapping("/{id}")
 	public void delete(@PathVariable Long id) {
 		checkAgentExists(id);
 		agentService.deleteById(id);
 	}
 
-	/** Publish agent */
+	/**
+	 * 发布Agent
+	 *
+	 * @param id Agent主键ID
+	 * @return 更新后的Agent对象
+	 */
 	@PostMapping("/{id}/publish")
 	public Agent publish(@PathVariable Long id) {
 		Agent agent = checkAgentExists(id);
@@ -102,7 +123,12 @@ public class AgentController {
 		return agentService.save(agent);
 	}
 
-	/** Offline agent */
+	/**
+	 * 下线Agent
+	 *
+	 * @param id Agent主键ID
+	 * @return 更新后的Agent对象
+	 */
 	@PostMapping("/{id}/offline")
 	public Agent offline(@PathVariable Long id) {
 		Agent agent = checkAgentExists(id);
@@ -110,47 +136,80 @@ public class AgentController {
 		return agentService.save(agent);
 	}
 
-	/** Get masked API Key status */
+	/**
+	 * 获取Agent的API Key（脱敏）
+	 *
+	 * @param id Agent主键ID
+	 * @return 包含脱敏API Key和启用状态的ApiResponse
+	 */
 	@GetMapping("/{id}/api-key")
 	public ApiResponse<ApiKeyResponse> getApiKey(@PathVariable Long id) {
 		Agent agent = checkAgentExists(id);
 		String masked = agentService.getApiKeyMasked(id);
-		return buildApiKeyResponse(masked, agent.getApiKeyEnabled(), "获取 API Key 成功");
+		return buildApiKeyResponse(masked, agent.getApiKeyEnabled(), "获取API Key成功");
 	}
 
-	/** Generate API Key */
+	/**
+	 * 生成新的API Key
+	 *
+	 * @param id Agent主键ID
+	 * @return 包含新API Key和启用状态的ApiResponse
+	 */
 	@PostMapping("/{id}/api-key/generate")
 	public ApiResponse<ApiKeyResponse> generateApiKey(@PathVariable Long id) {
 		checkAgentExists(id);
 		Agent agent = agentService.generateApiKey(id);
-		return buildApiKeyResponse(agent.getApiKey(), agent.getApiKeyEnabled(), "生成 API Key 成功");
+		return buildApiKeyResponse(agent.getApiKey(), agent.getApiKeyEnabled(), "生成API Key成功");
 	}
 
-	/** Reset API Key */
+	/**
+	 * 重置Agent的API Key
+	 *
+	 * @param id Agent主键ID
+	 * @return 包含新API Key和启用状态的ApiResponse
+	 */
 	@PostMapping("/{id}/api-key/reset")
 	public ApiResponse<ApiKeyResponse> resetApiKey(@PathVariable Long id) {
 		checkAgentExists(id);
 		Agent agent = agentService.resetApiKey(id);
-		return buildApiKeyResponse(agent.getApiKey(), agent.getApiKeyEnabled(), "重置 API Key 成功");
+		return buildApiKeyResponse(agent.getApiKey(), agent.getApiKeyEnabled(), "重置API Key成功");
 	}
 
-	/** Delete API Key */
+	/**
+	 * 删除Agent的API Key
+	 *
+	 * @param id Agent主键ID
+	 * @return 包含API Key删除状态的ApiResponse
+	 */
 	@DeleteMapping("/{id}/api-key")
 	public ApiResponse<ApiKeyResponse> deleteApiKey(@PathVariable Long id) {
 		checkAgentExists(id);
 		Agent agent = agentService.deleteApiKey(id);
-		return buildApiKeyResponse(agent.getApiKey(), agent.getApiKeyEnabled(), "删除 API Key 成功");
+		return buildApiKeyResponse(agent.getApiKey(), agent.getApiKeyEnabled(), "删除API Key成功");
 	}
 
-	/** Toggle API Key enable flag */
+	/**
+	 * 启用/禁用Agent的API Key
+	 *
+	 * @param id Agent主键ID
+	 * @param enabled 是否启用API Key
+	 * @return 包含更新后API Key状态的ApiResponse
+	 */
 	@PostMapping("/{id}/api-key/enable")
 	public ApiResponse<ApiKeyResponse> toggleApiKey(@PathVariable Long id, @RequestParam("enabled") boolean enabled) {
 		checkAgentExists(id);
 		Agent agent = agentService.toggleApiKey(id, enabled);
 		return buildApiKeyResponse(agent.getApiKey() == null ? null : "****", agent.getApiKeyEnabled(),
-				"更新 API Key 状态成功");
+				"更新API Key状态成功");
 	}
 
+	/**
+	 * 检查Agent是否存在
+	 *
+	 * @param id Agent主键ID
+	 * @return 存在的Agent对象
+	 * @throws ResponseStatusException 当Agent不存在时抛出404异常
+	 */
 	private Agent checkAgentExists(Long id) {
 		Agent agent = agentService.findById(id);
 		if (agent == null) {
@@ -159,6 +218,14 @@ public class AgentController {
 		return agent;
 	}
 
+	/**
+	 * 构建API Key响应对象
+	 *
+	 * @param apiKey API Key密钥
+	 * @param apiKeyEnabled API Key启用状态
+	 * @param message 响应消息
+	 * @return ApiResponse封装的结果对象
+	 */
 	private ApiResponse<ApiKeyResponse> buildApiKeyResponse(String apiKey, Integer apiKeyEnabled, String message) {
 		return ApiResponse.success(message, new ApiKeyResponse(apiKey, apiKeyEnabled));
 	}

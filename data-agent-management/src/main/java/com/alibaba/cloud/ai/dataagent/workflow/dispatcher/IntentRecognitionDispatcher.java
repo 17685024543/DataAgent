@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.dispatcher;
 
 import com.alibaba.cloud.ai.dataagent.dto.prompt.IntentRecognitionOutputDTO;
@@ -26,14 +11,17 @@ import static com.alibaba.cloud.ai.dataagent.constant.Constant.INTENT_RECOGNITIO
 import static com.alibaba.cloud.ai.graph.StateGraph.END;
 
 /**
- * 根据意图识别结果决定下一个节点的分发器
+ * 意图识别调度器，根据意图识别结果决定工作流走向
+ *
+ * 模块职责：判断用户意图是闲聊还是数据分析请求
+ * 依赖关系：被StateGraph调用，根据IntentRecognitionNode的输出路由
+ * 实现思路：检查分类结果，闲聊则结束，否则进入证据召回
  */
 @Slf4j
 public class IntentRecognitionDispatcher implements EdgeAction {
 
 	@Override
 	public String apply(OverAllState state) throws Exception {
-		// 获取意图识别结果
 		IntentRecognitionOutputDTO intentResult = StateUtil.getObjectValue(state, INTENT_RECOGNITION_NODE_OUTPUT,
 				IntentRecognitionOutputDTO.class);
 
@@ -45,7 +33,6 @@ public class IntentRecognitionDispatcher implements EdgeAction {
 
 		String classification = intentResult.getClassification();
 
-		// 根据分类结果决定下一个节点
 		if ("《闲聊或无关指令》".equals(classification)) {
 			log.warn("Intent classified as chat or irrelevant, ending conversation");
 			return END;

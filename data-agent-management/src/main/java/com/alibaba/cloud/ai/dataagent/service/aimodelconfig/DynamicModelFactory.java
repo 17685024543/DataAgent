@@ -43,6 +43,22 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.transport.ProxyProvider;
 
+/**
+ * 动态模型工厂
+ *
+ * <p>负责根据 {@link com.alibaba.cloud.ai.dataagent.dto.ModelConfigDTO} 配置动态创建
+ * {@link ChatModel} 和 {@link EmbeddingModel} 实例。通过 OpenAI 兼容 API 接口（{@link OpenAiApi}）实现多厂商兼容，
+ * 支持配置代理（同步/异步）以访问外部模型服务。</p>
+ *
+ * <p>在项目中的位置：模型配置模块的核心工厂类，被 {@link AiModelRegistry} 调用以创建模型实例。</p>
+ *
+ * <p>输入：{@link ModelConfigDTO} 包含模型厂商、地址、API Key、超时参数等配置信息</p>
+ * <p>输出：{@link ChatModel} 或 {@link EmbeddingModel} 实例</p>
+ *
+ * @see OpenAiApi
+ * @see OpenAiChatModel
+ * @see OpenAiEmbeddingModel
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor

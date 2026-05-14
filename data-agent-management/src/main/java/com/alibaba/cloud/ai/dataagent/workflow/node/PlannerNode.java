@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.dataagent.dto.schema.SchemaDTO;
@@ -40,7 +25,11 @@ import java.util.Map;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * @author zhangshenghang
+ * 规划节点，负责生成执行计划
+ *
+ * 模块职责：根据用户查询和上下文信息生成结构化执行计划
+ * 依赖关系：依赖LlmService和SchemaDTO等数据
+ * 实现思路：调用LLM生成Plan对象，支持重试和反馈修正
  */
 @Slf4j
 @Component
@@ -51,11 +40,13 @@ public class PlannerNode implements NodeAction {
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-		// 是否为NL2SQL模式
+		// 判断是否为纯NL2SQL模式
 		Boolean onlyNl2sql = state.value(IS_ONLY_NL2SQL, false);
 
+		// 根据模式选择处理逻辑
 		Flux<ChatResponse> flux = onlyNl2sql ? handleNl2SqlOnly() : handlePlanGenerate(state);
 
+		// 包装为JSON格式
 		Flux<ChatResponse> chatResponseFlux = Flux.concat(
 				Flux.just(ChatResponseUtil.createPureResponse(TextType.JSON.getStartSign())), flux,
 				Flux.just(ChatResponseUtil.createPureResponse(TextType.JSON.getEndSign())));
@@ -68,11 +59,10 @@ public class PlannerNode implements NodeAction {
 	}
 
 	private Flux<ChatResponse> handlePlanGenerate(OverAllState state) {
-		// 获取查询增强节点的输出
 		String canonicalQuery = StateUtil.getCanonicalQuery(state);
 		log.info("Using processed query for planning: {}", canonicalQuery);
 
-		// 检查是否为修复模式
+		// 检查是否存在验证错误
 		String validationError = StateUtil.getStringValue(state, PLAN_VALIDATION_ERROR, null);
 		if (validationError != null) {
 			log.info("Regenerating plan with user feedback: {}", validationError);
@@ -81,25 +71,20 @@ public class PlannerNode implements NodeAction {
 			log.info("Generating initial plan");
 		}
 
-		// 构建提示参数
 		String semanticModel = (String) state.value(GENEGRATED_SEMANTIC_MODEL_PROMPT).orElse("");
 		SchemaDTO schemaDTO = StateUtil.getObjectValue(state, TABLE_RELATION_OUTPUT, SchemaDTO.class);
 		String schemaStr = PromptHelper.buildMixMacSqlDbPrompt(schemaDTO, true);
 
-		// 构建用户提示
 		String userPrompt = buildUserPrompt(canonicalQuery, validationError, state);
 		String evidence = StateUtil.getStringValue(state, EVIDENCE);
 
-		// 构建模板参数
 		BeanOutputConverter<Plan> beanOutputConverter = new BeanOutputConverter<>(Plan.class);
 		Map<String, Object> params = Map.of("user_question", userPrompt, "schema", schemaStr, "evidence", evidence,
 				"semantic_model", semanticModel, "plan_validation_error", formatValidationError(validationError),
 				"format", beanOutputConverter.getFormat());
-		// 生成计划
 		String plannerPrompt = PromptConstant.getPlannerPromptTemplate().render(params);
 		log.debug("Planner prompt: as follows \n{}\n", plannerPrompt);
 
-		// 调用LLM生成计划
 		return llmService.callUser(plannerPrompt);
 	}
 

@@ -1,18 +1,3 @@
-/*
- * Copyright 2024-2026 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.alibaba.cloud.ai.dataagent.workflow.node;
 
 import com.alibaba.cloud.ai.graph.OverAllState;
@@ -33,23 +18,22 @@ import java.util.Set;
 import static com.alibaba.cloud.ai.dataagent.constant.Constant.*;
 
 /**
- * Plan execution and validation node, decides next execution node based on plan, and
- * validates before execution.
+ * 计划执行节点，负责验证执行计划并路由到对应执行节点
  *
- * @author zhangshenghang
+ * 模块职责：验证计划JSON结构、校验步骤合法性、确定下一个执行节点
+ * 依赖关系：被PlannerNode调用，路由到SQL/Python/报告生成节点
+ * 实现思路：解析计划后根据工具类型路由，支持人工复核
  */
 @Slf4j
 @Component
 public class PlanExecutorNode implements NodeAction {
 
-	// Supported node types
 	private static final Set<String> SUPPORTED_NODES = Set.of(SQL_GENERATE_NODE, PYTHON_GENERATE_NODE,
 			REPORT_GENERATOR_NODE);
 
 	@Override
 	public Map<String, Object> apply(OverAllState state) throws Exception {
-		// TODO 待优化，校验应该在生成计划之后而不是这里，这里导致每次运行一个计划都校验一次
-		// 1. Validate the Plan
+		// 1. 解析并验证计划JSON结构
 		Plan plan;
 		try {
 			plan = PlanProcessUtil.getPlan(state);
@@ -60,13 +44,13 @@ public class PlanExecutorNode implements NodeAction {
 					"Validation failed: The plan is not a valid JSON structure. Error: " + e.getMessage());
 		}
 
-		// Validate execution plan structure
+		// 2. 验证计划整体结构
 		if (!validateExecutionPlanStructure(plan)) {
 			return buildValidationResult(state, false,
 					"Validation failed: The generated plan is empty or has no execution steps.");
 		}
 
-		// Validate each execution step
+		// 3. 逐步骤验证合法性
 		for (ExecutionStep step : plan.getExecutionPlan()) {
 			String validationResult = validateExecutionStep(step);
 			if (validationResult != null) {
@@ -75,35 +59,33 @@ public class PlanExecutorNode implements NodeAction {
 		}
 
 		log.info("Plan validation successful.");
-		// 2. If开启人工复核，则在执行前暂停，跳转到human_feedback节点
+
+		// 4. 检查是否启用人工复核
 		Boolean humanReviewEnabled = state.value(HUMAN_REVIEW_ENABLED, false);
 		if (Boolean.TRUE.equals(humanReviewEnabled)) {
 			log.info("Human review enabled: routing to human_feedback node");
 			return Map.of(PLAN_VALIDATION_STATUS, true, PLAN_NEXT_NODE, HUMAN_FEEDBACK_NODE);
 		}
 
+		// 5. 获取当前步骤和执行计划
 		int currentStep = PlanProcessUtil.getCurrentStepNumber(state);
 		List<ExecutionStep> executionPlan = plan.getExecutionPlan();
-
 		boolean isOnlyNl2Sql = state.value(IS_ONLY_NL2SQL, false);
 
-		// Check if the plan is completed
+		// 6. 检查计划是否完成
 		if (currentStep > executionPlan.size()) {
 			log.info("Plan completed, current step: {}, total steps: {}", currentStep, executionPlan.size());
 			return Map.of(PLAN_CURRENT_STEP, 1, PLAN_NEXT_NODE, isOnlyNl2Sql ? StateGraph.END : REPORT_GENERATOR_NODE,
 					PLAN_VALIDATION_STATUS, true);
 		}
 
-		// Get current step and determine next node
+		// 7. 确定下一个执行节点
 		ExecutionStep executionStep = executionPlan.get(currentStep - 1);
 		String toolToUse = executionStep.getToolToUse();
 
 		return determineNextNode(toolToUse);
 	}
 
-	/**
-	 * Determine the next node to execute
-	 */
 	private Map<String, Object> determineNextNode(String toolToUse) {
 		if (SUPPORTED_NODES.contains(toolToUse)) {
 			log.info("Determined next execution node: {}", toolToUse);
@@ -114,36 +96,24 @@ public class PlanExecutorNode implements NodeAction {
 			return Map.of(PLAN_NEXT_NODE, toolToUse, PLAN_VALIDATION_STATUS, true);
 		}
 		else {
-			// This case should ideally not be reached if validation is done correctly
-			// before.
 			return Map.of(PLAN_VALIDATION_STATUS, false, PLAN_VALIDATION_ERROR, "Unsupported node type: " + toolToUse);
 		}
 	}
 
-	/**
-	 * Validate the execution plan structure
-	 */
 	private boolean validateExecutionPlanStructure(Plan plan) {
 		return plan != null && plan.getExecutionPlan() != null && !plan.getExecutionPlan().isEmpty();
 	}
 
-	/**
-	 * Validate a single execution step
-	 * @return error message if validation fails, null if validation passes
-	 */
 	private String validateExecutionStep(ExecutionStep step) {
-		// Validate tool name
 		if (step.getToolToUse() == null || !SUPPORTED_NODES.contains(step.getToolToUse())) {
 			return "Validation failed: Plan contains an invalid tool name: '" + step.getToolToUse() + "' in step "
 					+ step.getStep();
 		}
 
-		// Validate tool parameters
 		if (step.getToolParameters() == null) {
 			return "Validation failed: Tool parameters are missing for step " + step.getStep();
 		}
 
-		// Validate specific parameters based on node type
 		switch (step.getToolToUse()) {
 			case SQL_GENERATE_NODE:
 				if (!StringUtils.hasText(step.getToolParameters().getInstruction())) {
@@ -165,11 +135,10 @@ public class PlanExecutorNode implements NodeAction {
 				break;
 
 			default:
-				// This should not happen due to the earlier validation
 				break;
 		}
 
-		return null; // Validation passed
+		return null;
 	}
 
 	private Map<String, Object> buildValidationResult(OverAllState state, boolean isValid, String errorMessage) {
@@ -177,7 +146,6 @@ public class PlanExecutorNode implements NodeAction {
 			return Map.of(PLAN_VALIDATION_STATUS, true);
 		}
 		else {
-			// When validation fails, increment the repair count here.
 			int repairCount = StateUtil.getObjectValue(state, PLAN_REPAIR_COUNT, Integer.class, 0);
 			return Map.of(PLAN_VALIDATION_STATUS, false, PLAN_VALIDATION_ERROR, errorMessage, PLAN_REPAIR_COUNT,
 					repairCount + 1);

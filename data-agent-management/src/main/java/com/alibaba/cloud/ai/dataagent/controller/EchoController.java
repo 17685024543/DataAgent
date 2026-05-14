@@ -20,6 +20,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
+ * Echo 控制器
+ *
+ * <p>提供简单的回声/心跳检测端点，用于验证服务是否正常运行。</p>
+ *
+ * <p>请求路径前缀: {@code /echo}</p>
+ *
  * @author yingzi
  * @since 2025/9/16
  */
@@ -28,7 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class EchoController {
 
 	/**
-	 * 心跳检测
+	 * 心跳检测接口
+	 *
+	 * <p>用于验证服务是否正常可达，返回固定字符串 "ok"。</p>
+	 *
+	 * @return 字符串 "ok"
 	 */
 	@GetMapping("ok")
 	public String ok() {

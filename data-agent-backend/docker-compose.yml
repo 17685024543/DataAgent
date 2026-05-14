@@ -1,0 +1,67 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: data-agent-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_NAME:-saa_data_agent}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - data-agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  java-backend:
+    build:
+      context: ../
+      dockerfile: ./docker-file/Dockerfile-backend
+    container_name: data-agent-java-backend
+    environment:
+      - DATA_AGENT_DATASOURCE_URL=jdbc:mysql://mysql:3306/${DB_NAME:-saa_data_agent}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - DATA_AGENT_DATASOURCE_USERNAME=${DB_USERNAME:-root}
+      - DATA_AGENT_DATASOURCE_PASSWORD=${DB_PASSWORD:-root}
+      - DATA_AGENT_DATASOURCE_SQL_INIT=always
+    ports:
+      - "8065:8065"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - data-agent-network
+    restart: unless-stopped
+
+  python-agent:
+    build:
+      context: ./python/
+    container_name: data-agent-python-agent
+    environment:
+      - DATA_AGENT_DATABASE_URL=mysql+pymysql://${DB_USERNAME:-root}:${DB_PASSWORD:-root}@mysql:3306/${DB_NAME:-saa_data_agent}?charset=utf8mb4
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - LANGFUSE_ENABLED=${LANGFUSE_ENABLED:-false}
+      - LANGFUSE_HOST=${LANGFUSE_HOST:-}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - data-agent-network
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+    driver: local
+
+networks:
+  data-agent-network:
+    driver: bridge
